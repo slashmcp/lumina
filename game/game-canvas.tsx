@@ -939,21 +939,28 @@ export function GameCanvas() {
         if (stickDriving) {
           thrustX = sL.x
           thrustY = sL.y
-        } else if (flightInput.tiltOn && performance.now() - tilt.seen < 1500) {
-          thrustX = tilt.x
-          thrustY = tilt.y
         } else if (pointerHeld) {
           // Proportional burn toward the held point — still inertial,
           // so it can overshoot and drift past; that's the feel.
           thrustX = THREE.MathUtils.clamp((targetX - ship.position.x) / 1.1, -1, 1)
           thrustY = THREE.MathUtils.clamp((targetY - ship.position.y) / 1.1, -1, 1)
+        } else if (flightInput.tiltOn && performance.now() - tilt.seen < 1500) {
+          // Tilt is the LAST resort, never above the finger: it defaults
+          // ON, and on a phone the sensors stay "fresh" — ranked above
+          // the pointer it kept thrusting after the finger lifted, from
+          // wherever the hand happened to settle (Will, 2026-11-29).
+          thrustX = tilt.x
+          thrustY = tilt.y
         }
         const turn = sR.active ? sR.x : 0
         if (turn !== 0) thrustX = THREE.MathUtils.clamp(thrustX + turn, -1, 1)
 
         shipVel.x += thrustX * 15 * dt
         shipVel.y += thrustY * 15 * dt
-        shipVel.multiplyScalar(Math.exp(-dt * 0.15))
+        shipVel.multiplyScalar(Math.exp(-dt * 0.35))
+        // Station-keeping: a slow creep reads as the ship wandering off
+        // on its own — under a whisper of velocity with no burn, park it.
+        if (thrustX === 0 && thrustY === 0 && shipVel.length() < 0.15) shipVel.set(0, 0)
         if (shipVel.length() > 5.2) shipVel.setLength(5.2)
         ship.position.x += shipVel.x * dt
         ship.position.y += shipVel.y * dt
