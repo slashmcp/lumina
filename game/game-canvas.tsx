@@ -10,6 +10,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { useGameStore, type PlanetName } from './store'
 import { flightInput } from './input'
+import { gameAudio } from './audio'
 
 // Planet identity colors carried over from Starlance v1.
 const PLANET_COLORS: Record<PlanetName, number> = {
@@ -534,6 +535,51 @@ export function GameCanvas() {
         deposits.push({ mesh, kind })
       }
       for (let i = 0; i < 10; i++) seedDeposit(i % 3 === 2 ? 'crystal' : 'rock')
+
+      // Laser mining (Will, 2026-11-29): MINE fires a beam from the
+      // pilot at the deposit, which shatters into shards that bounce
+      // on the ice — the yield pays out as it breaks apart.
+      type Beam = { group: THREE.Group; dieAt: number }
+      const beams: Beam[] = []
+      type Shard = { mesh: THREE.Mesh; vel: THREE.Vector3; spin: THREE.Vector3; dieAt: number }
+      const shards: Shard[] = []
+      const fireLaser = (to: THREE.Vector3) => {
+        const from = new THREE.Vector3(pilot.position.x, pilot.position.y + 1.25, pilot.position.z)
+        const dir = to.clone().sub(from)
+        const len = dir.length()
+        const group = new THREE.Group()
+        const core = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.02, 0.02, len, 6),
+          new THREE.MeshBasicMaterial({ color: 0xeaffff, transparent: true, opacity: 0.95 }),
+        )
+        const halo = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.055, 0.055, len, 6),
+          new THREE.MeshBasicMaterial({ color: 0x53e9ff, transparent: true, opacity: 0.35 }),
+        )
+        group.add(halo, core)
+        group.position.copy(from).addScaledVector(dir, 0.5)
+        group.lookAt(to)
+        group.rotateX(Math.PI / 2)
+        scene.add(group)
+        beams.push({ group, dieAt: performance.now() + 420 })
+      }
+      const shatter = (mesh: THREE.Mesh, kind: 'rock' | 'crystal') => {
+        const pos = mesh.position.clone()
+        scene.remove(mesh)
+        for (let i = 0; i < 7; i++) {
+          const s = new THREE.Mesh(kind === 'rock' ? depRockGeo : depCrysGeo, kind === 'rock' ? depRockMat : depCrysMat)
+          s.scale.setScalar(0.3 + Math.random() * 0.3)
+          s.position.copy(pos)
+          scene.add(s)
+          shards.push({
+            mesh: s,
+            vel: new THREE.Vector3((Math.random() - 0.5) * 3.2, 2.2 + Math.random() * 1.6, (Math.random() - 0.5) * 3.2),
+            spin: new THREE.Vector3(Math.random() * 6, Math.random() * 6, Math.random() * 6),
+            dieAt: performance.now() + 850,
+          })
+        }
+      }
+
       let mineDisposed = false
       const onMine = () => {
         let best: Deposit | null = null
@@ -544,10 +590,17 @@ export function GameCanvas() {
         }
         if (best && bestD <= 5.5) {
           const kind = best.kind
-          scene.remove(best.mesh)
+          const targetMesh = best.mesh
           deposits.splice(deposits.indexOf(best), 1)
-          window.dispatchEvent(new CustomEvent('starlance:mined', { detail: kind }))
-          window.setTimeout(() => { if (!mineDisposed) seedDeposit(kind) }, 4000)
+          pilot.rotation.y = Math.atan2(targetMesh.position.x - pilot.position.x, targetMesh.position.z - pilot.position.z)
+          gameAudio.zap()
+          fireLaser(targetMesh.position.clone().setY(targetMesh.position.y + 0.1))
+          window.setTimeout(() => {
+            if (mineDisposed) return
+            shatter(targetMesh, kind)
+            window.dispatchEvent(new CustomEvent('starlance:mined', { detail: kind }))
+            window.setTimeout(() => { if (!mineDisposed) seedDeposit(kind) }, 4000)
+          }, 380)
         } else {
           window.dispatchEvent(new CustomEvent('starlance:mine-miss', { detail: Math.round(bestD) }))
         }
@@ -723,6 +776,22 @@ export function GameCanvas() {
         for (const d of deposits) {
           d.mesh.rotation.y += dt * 0.6
           d.mesh.position.y = groundHeight(d.mesh.position.x, d.mesh.position.z) + 0.55 + Math.sin(t * 1.7 + d.mesh.position.x) * 0.07
+        }
+        const nowMs = performance.now()
+        for (let i = beams.length - 1; i >= 0; i--) {
+          const b = beams[i]
+          b.group.children.forEach((c) => { c.scale.x = 0.8 + Math.random() * 0.5; c.scale.z = 0.8 + Math.random() * 0.5 })
+          if (nowMs > b.dieAt) { scene.remove(b.group); beams.splice(i, 1) }
+        }
+        for (let i = shards.length - 1; i >= 0; i--) {
+          const s = shards[i]
+          s.vel.y -= 9 * dt
+          s.mesh.position.addScaledVector(s.vel, dt)
+          s.mesh.rotation.x += s.spin.x * dt
+          s.mesh.rotation.y += s.spin.y * dt
+          const gy = groundHeight(s.mesh.position.x, s.mesh.position.z) + 0.15
+          if (s.mesh.position.y < gy) { s.mesh.position.y = gy; s.vel.y *= -0.35; s.vel.x *= 0.7; s.vel.z *= 0.7 }
+          if (nowMs > s.dieAt) { scene.remove(s.mesh); shards.splice(i, 1) }
         }
         if (sorn) {
           sorn.position.y = groundHeight(sorn.position.x, sorn.position.z) + Math.abs(Math.sin(t * 0.8)) * 0.04

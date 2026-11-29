@@ -177,6 +177,7 @@ class GameAudio {
       const notes = [987.77, 1174.66, 1318.51, 1567.98]
       this.ping(notes[Math.floor(Math.random() * notes.length)], this.ctx.currentTime, 0.5, 0.018, 'sine', bed.gain)
     })
+    this.startMusic(bed, { pulse: true, arpMs: 1200 })
     return bed
   }
 
@@ -225,7 +226,124 @@ class GameAudio {
         this.ping(scale[Math.floor(Math.random() * scale.length)], t + 0.35, 2.2, 0.011, 'triangle', bed.gain)
       }
     })
+    this.startMusic(bed, { pulse: false, arpMs: 2400 })
     return bed
+  }
+
+  // --- music: ethereal soft techno --------------------------------------
+  // Slow chord pads (Am9 → Fmaj9 → Cmaj9 → Gadd9) through a feedback
+  // delay for space, sparse bell arpeggios on the chord tones, and —
+  // in the ship — a soft 100 BPM pulse underneath. The surface keeps
+  // the pads and bells but drops the pulse: same family, airier.
+  private startMusic(bed: { gain: GainNode; nodes: AudioNode[] }, opts: { pulse: boolean; arpMs: number }) {
+    const ctx = this.ctx!
+    const bus = ctx.createGain()
+    bus.gain.value = 0.9
+    bus.connect(bed.gain)
+    const delay = ctx.createDelay(1.5)
+    delay.delayTime.value = 0.42
+    const feedback = ctx.createGain()
+    feedback.gain.value = 0.38
+    const wet = ctx.createGain()
+    wet.gain.value = 0.3
+    bus.connect(delay)
+    delay.connect(feedback).connect(delay)
+    delay.connect(wet).connect(bed.gain)
+    bed.nodes.push(bus, delay, feedback, wet)
+
+    const CHORDS = [
+      [110.0, 164.81, 246.94, 329.63],
+      [87.31, 130.81, 220.0, 329.63],
+      [130.81, 196.0, 293.66, 329.63],
+      [98.0, 146.83, 220.0, 293.66],
+    ]
+    let chordIdx = 0
+    let current = CHORDS[0]
+    const playChord = () => {
+      if (!this.ctx) return
+      current = CHORDS[chordIdx % CHORDS.length]
+      chordIdx++
+      const t = ctx.currentTime
+      current.forEach((freq, i) => {
+        const osc = ctx.createOscillator()
+        osc.type = 'triangle'
+        osc.frequency.value = freq
+        osc.detune.value = (i - 1.5) * 4
+        const g = ctx.createGain()
+        g.gain.setValueAtTime(0, t)
+        g.gain.linearRampToValueAtTime(0.017, t + 2.6)
+        g.gain.setValueAtTime(0.017, t + 7.5)
+        g.gain.linearRampToValueAtTime(0, t + 11)
+        osc.connect(g).connect(bus)
+        osc.start(t)
+        osc.stop(t + 11.2)
+      })
+      const sub = ctx.createOscillator()
+      sub.type = 'sine'
+      sub.frequency.value = current[0] / 2
+      const sg = ctx.createGain()
+      sg.gain.setValueAtTime(0, t)
+      sg.gain.linearRampToValueAtTime(0.012, t + 2.6)
+      sg.gain.setValueAtTime(0.012, t + 7.5)
+      sg.gain.linearRampToValueAtTime(0, t + 11)
+      sub.connect(sg).connect(bus)
+      sub.start(t)
+      sub.stop(t + 11.2)
+    }
+    playChord()
+    this.every(8000, 8000, playChord)
+    this.every(opts.arpMs, opts.arpMs, () => {
+      if (!this.ctx || Math.random() < 0.35) return
+      const tone = current[Math.floor(Math.random() * current.length)] * 2
+      this.ping(tone, this.ctx.currentTime, 1.9, 0.02, 'sine', bus)
+    })
+    if (opts.pulse) {
+      this.every(600, 600, () => {
+        if (!this.ctx) return
+        const t = ctx.currentTime
+        const kick = ctx.createOscillator()
+        kick.type = 'sine'
+        kick.frequency.setValueAtTime(112, t)
+        kick.frequency.exponentialRampToValueAtTime(42, t + 0.11)
+        const kg = ctx.createGain()
+        kg.gain.setValueAtTime(0.11, t)
+        kg.gain.exponentialRampToValueAtTime(0.0001, t + 0.13)
+        kick.connect(kg).connect(bed.gain)
+        kick.start(t)
+        kick.stop(t + 0.15)
+        // Offbeat hat tick, barely there.
+        const hat = this.noiseSource()
+        const hp = ctx.createBiquadFilter()
+        hp.type = 'highpass'
+        hp.frequency.value = 7000
+        const hg = ctx.createGain()
+        hg.gain.setValueAtTime(0.0001, t + 0.3)
+        hg.gain.exponentialRampToValueAtTime(0.012, t + 0.31)
+        hg.gain.exponentialRampToValueAtTime(0.0001, t + 0.35)
+        hat.connect(hp).connect(hg).connect(bed.gain)
+        hat.start(t + 0.3)
+        hat.stop(t + 0.38)
+      })
+    }
+  }
+
+  zap() {
+    if (!this.ctx || !this.out()) return
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    const osc = ctx.createOscillator()
+    osc.type = 'sawtooth'
+    osc.frequency.setValueAtTime(1750, t)
+    osc.frequency.exponentialRampToValueAtTime(160, t + 0.22)
+    const lp = ctx.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.value = 3200
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0.07, t)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24)
+    osc.connect(lp).connect(g).connect(this.master!)
+    osc.start(t)
+    osc.stop(t + 0.26)
   }
 
   // --- one-shots ---------------------------------------------------------
