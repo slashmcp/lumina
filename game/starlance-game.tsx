@@ -225,11 +225,21 @@ export function StarlanceGame() {
       <video className="ship-backdrop" src="/interior-cockpit.mp4" poster="/interior-cockpit.png" autoPlay loop muted playsInline />
       <video src="/blastoff.mp4" preload="auto" muted playsInline style={{ display: 'none' }} aria-hidden="true" />
       <section className="ship-interior"><div className="section-kicker"><span /> CARGO & SYSTEMS</div><h2>Ship status</h2>
-        <div className="cargo-grid"><Metric label="ROCK" value={rock} icon={Mountain} /><Metric label="CRYSTAL" value={crystal} icon={Gem} /><Metric label="FUEL" value={Math.ceil(fuel)} unit="%" icon={Fuel} /><Metric label="SHIELD" value={shield} unit="%" icon={Shield} /></div>
-        <div className="hold-summary"><span>HOLD VALUE</span><strong>¢{holdValue.toLocaleString()}</strong><small>{rock + crystal} UNITS CARGO</small></div>
+        <div className="console-readout">
+          <div className="console-head"><span>WAYFARER OS · CONSOLE 03</span><span className="console-live"><i /> LIVE TELEMETRY</span></div>
+          <div className="console-grid">
+            <div><span>ROCK</span><strong>{rock}</strong></div>
+            <div><span>CRYSTAL</span><strong>{crystal}</strong></div>
+            <div><span>FUEL</span><strong>{Math.ceil(fuel)}<small>%</small></strong></div>
+            <div><span>SHIELD</span><strong>{shield}<small>%</small></strong></div>
+          </div>
+          <div className="console-hold"><span>HOLD VALUE</span><strong>¢{holdValue.toLocaleString()}</strong><small>{rock + crystal} UNITS CARGO</small></div>
+        </div>
         <div className="ship-actions"><button className="conversion-button" onClick={distillFuel} disabled={rock < 4 || fuel >= 100}><span className="conversion-icon"><Fuel size={18} /></span><span><strong>Distill fuel</strong><small>4 rock → +18% fuel</small></span><span className="convert-mark">↗</span></button><button className="conversion-button" onClick={forgeWeapon} disabled={crystal < 2}><span className="conversion-icon amber"><Sparkles size={18} /></span><span><strong>Forge weapon</strong><small>2 crystal → +1 bomb <b>· {bombs} READY</b></small></span><span className="convert-mark">↗</span></button></div>
-        <button className="primary-button blastoff-button" onClick={blastoff}><span>Blastoff</span><Rocket size={19} /><small>RETURN TO ORBIT</small></button>
-        <button className="back-surface" onClick={goSurface}><ChevronDown size={15} /> BACK TO SURFACE</button>
+        <div className="ship-launch-row">
+          <button className="exit-vehicle-button" onClick={goSurface}><ChevronDown size={15} /> EXIT VEHICLE</button>
+          <button className="blastoff-button-red" onClick={blastoff}><span>BLASTOFF</span><Rocket size={15} /><small>RETURN TO ORBIT</small></button>
+        </div>
       </section>
       <button className="pip-float ship-pip" onClick={() => setPipOpen(true)} aria-label="Open chat with Pip"><span className="pip-face"><i /><i /></span><span>PIP</span><span className="pip-online" /></button>
     </>}
