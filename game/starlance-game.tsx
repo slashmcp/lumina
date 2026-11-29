@@ -22,7 +22,7 @@ function Metric({ label, value, unit, tone = 'cyan', icon: Icon }: { label: stri
   </div>
 }
 
-function Stick({ side, input }: { side: 'left' | 'right'; input: { active: boolean; x: number; y: number } }) {
+function Stick({ side, input, label }: { side: 'left' | 'right'; input: { active: boolean; x: number; y: number }; label?: string }) {
   const zoneRef = useRef<HTMLDivElement>(null)
   const baseRef = useRef<HTMLDivElement>(null)
   const knobRef = useRef<HTMLDivElement>(null)
@@ -67,7 +67,7 @@ function Stick({ side, input }: { side: 'left' | 'right'; input: { active: boole
   }
   return <div ref={zoneRef} data-stick={side} className={`stick-zone stick-${side}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onContextMenu={(event) => event.preventDefault()}>
     <div ref={baseRef} className="stick-base"><div ref={knobRef} className="stick-knob" /></div>
-    <span className="stick-label">{side === 'left' ? 'STICK · MOVE' : 'STICK · TURN + FIRE'}</span>
+    <span className="stick-label">{label ?? (side === 'left' ? 'STICK · MOVE' : 'STICK · TURN + FIRE')}</span>
   </div>
 }
 
@@ -215,7 +215,7 @@ export function StarlanceGame() {
         <div className="action-grid"><button className="action-button" onClick={() => { jump(); setMined(false); window.dispatchEvent(new CustomEvent('starlance:jump')) }}><ArrowUp size={18} /><strong>JUMP</strong><small>BOOST · 3 FUEL</small></button><button className="action-button mine-button" onClick={() => { mine(); setMined(true) }}><Pickaxe size={18} /><strong>MINE</strong><small>+2 ROCK · +1 GEM</small></button><button className="action-button" onClick={() => setPipOpen(true)}><Radio size={18} /><strong>CALL</strong><small>OPEN PIP COMMS</small></button><button className="action-button ship-button" onClick={() => setMode('SHIP')}><Rocket size={18} /><strong>SHIP</strong><small>RETURN TO SHIP</small></button></div>
       </div>
       <Stick side="left" input={flightInput.stickL} />
-      <Stick side="right" input={flightInput.stickR} />
+      <Stick side="right" input={flightInput.stickR} label="STICK · CAMERA" />
     </>}
 
     {mode === 'LAUNCH' && <video className="launch-video" src="/blastoff.mp4" preload="auto" autoPlay muted playsInline onEnded={() => setMode('FLIGHT')} onClick={() => setMode('FLIGHT')} onError={() => setMode('FLIGHT')} />}

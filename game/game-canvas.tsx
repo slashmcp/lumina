@@ -560,7 +560,8 @@ export function GameCanvas() {
         return a + d * k
       }
       let camYaw = -0.15
-      let camPitch = 0.34
+      let camPitch = 0.22
+      let camDist = 7.5
       let walkPhase = 0
       let strideAmp = 0
       let hopY = 0
@@ -569,6 +570,54 @@ export function GameCanvas() {
       window.addEventListener('starlance:jump', onJump)
       cleanupFns.push(() => window.removeEventListener('starlance:jump', onJump))
       const camTarget = new THREE.Vector3()
+
+      // Pinch zoom (Will, 2026-11-29): two fingers on the open canvas
+      // spread to zoom in, pinch together to pull back; the distance
+      // persists when the fingers lift and normal control resumes.
+      // Mouse wheel does the same on desktop. Touches that start on a
+      // stick or a button are not pinch fingers.
+      const pinchPointers = new Map<number, { x: number; y: number }>()
+      let pinchDist = 0
+      const pinchPair = () => [...pinchPointers.values()] as [{ x: number; y: number }, { x: number; y: number }]
+      const onPinchDown = (e: PointerEvent) => {
+        if ((e.target as HTMLElement | null)?.closest?.('button, a, input, textarea, form, [data-stick]')) return
+        pinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        if (pinchPointers.size === 2) {
+          const [a, b] = pinchPair()
+          pinchDist = Math.hypot(a.x - b.x, a.y - b.y)
+        }
+      }
+      const onPinchMove = (e: PointerEvent) => {
+        if (!pinchPointers.has(e.pointerId)) return
+        pinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        if (pinchPointers.size === 2 && pinchDist > 0) {
+          const [a, b] = pinchPair()
+          const d = Math.hypot(a.x - b.x, a.y - b.y)
+          if (d > 0) {
+            camDist = THREE.MathUtils.clamp(camDist * (pinchDist / d), 3, 14)
+            pinchDist = d
+          }
+        }
+      }
+      const onPinchUp = (e: PointerEvent) => {
+        pinchPointers.delete(e.pointerId)
+        if (pinchPointers.size < 2) pinchDist = 0
+      }
+      const onWheelZoom = (e: WheelEvent) => {
+        camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.01, 3, 14)
+      }
+      window.addEventListener('pointerdown', onPinchDown)
+      window.addEventListener('pointermove', onPinchMove)
+      window.addEventListener('pointerup', onPinchUp)
+      window.addEventListener('pointercancel', onPinchUp)
+      window.addEventListener('wheel', onWheelZoom, { passive: true })
+      cleanupFns.push(() => {
+        window.removeEventListener('pointerdown', onPinchDown)
+        window.removeEventListener('pointermove', onPinchMove)
+        window.removeEventListener('pointerup', onPinchUp)
+        window.removeEventListener('pointercancel', onPinchUp)
+        window.removeEventListener('wheel', onWheelZoom)
+      })
 
       tickScene = (t, dt) => {
         const sL = flightInput.stickL
@@ -640,14 +689,20 @@ export function GameCanvas() {
         const sR = flightInput.stickR
         if (sR.active) {
           camYaw -= sR.x * dt * 2.8
-          camPitch = THREE.MathUtils.clamp(camPitch + sR.y * dt * 1.5, -0.3, 1.05)
+          // Push UP to look UP: pitch drops, the camera sinks toward
+          // the ice and the view tilts up at the pilot — and the ship
+          // (Will, 2026-11-29: the camera only ever looked down).
+          camPitch = THREE.MathUtils.clamp(camPitch - sR.y * dt * 1.6, -0.38, 1.05)
         }
         camTarget.set(
-          pilot.position.x + Math.sin(camYaw) * Math.cos(camPitch) * 7.5,
-          pilot.position.y + 1.7 + Math.sin(camPitch) * 7.5,
-          pilot.position.z + Math.cos(camYaw) * Math.cos(camPitch) * 7.5,
+          pilot.position.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+          pilot.position.y + 1.7 + Math.sin(camPitch) * camDist,
+          pilot.position.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist,
         )
         camera.position.lerp(camTarget, 1 - Math.exp(-dt * 4))
+        // Never let the camera bury itself in a hillside at low pitch.
+        const camFloor = groundHeight(camera.position.x, camera.position.z) + 0.45
+        if (camera.position.y < camFloor) camera.position.y = camFloor
         camera.lookAt(pilot.position.x, pilot.position.y + 1.25, pilot.position.z)
       }
     } else if (mode === 'LAUNCH') {
@@ -1232,6 +1287,7 @@ export function GameCanvas() {
       aria-label={mode === 'SURFACE' ? 'Alien planet surface' : 'Spaceflight view'}
       className="game-canvas"
       ref={canvasRef}
+      style={{ touchAction: 'none' }}
     />
   )
 }
