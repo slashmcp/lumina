@@ -150,7 +150,12 @@ function buildPilot(): THREE.Group {
 // exactly where it was modeled; only the pivots move.
 function buildPilotRig(model: THREE.Group): PilotRig {
   const byName = new Map<string, THREE.Object3D>()
-  model.traverse((o) => { if (o.name) byName.set(o.name, o) })
+  // three's GLTFLoader sanitizes node names (spaces become
+  // underscores: 'Boot sole -1' loads as 'Boot_sole_-1') — normalize
+  // back so the parts match their modeled names. The first version of
+  // this rig matched nothing and the pilot walked stiff (playtest,
+  // 2026-11-29); the node harness in rig-test caught it.
+  model.traverse((o) => { if (o.name) byName.set(o.name.replace(/_/g, ' '), o) })
   const pivot = (parent: THREE.Object3D, x: number, y: number, z: number) => {
     const p = new THREE.Group()
     p.position.set(x, y, z)
@@ -298,7 +303,8 @@ function buildDrone() {
     model.scale.setScalar(1.5)
     model.position.y = -2.55
     model.traverse((o) => {
-      if (o.name === 'Harvest beam' || o.name === 'Melt glow disc' || o.name === 'Umbilical hose') o.visible = false
+      const n = o.name.replace(/_/g, ' ')
+      if (n === 'Harvest beam' || n === 'Melt glow disc' || n === 'Umbilical hose') o.visible = false
     })
     g.add(model)
     for (const sx of [-1, 1]) {
@@ -306,7 +312,7 @@ function buildDrone() {
       spin.position.set(sx * 0.8, 1.22, 0)
       model.add(spin)
       const mine: THREE.Object3D[] = []
-      model.traverse((o) => { if (o.name.startsWith(`Fan blade ${sx} `)) mine.push(o) })
+      model.traverse((o) => { if (o.name.replace(/_/g, ' ').startsWith(`Fan blade ${sx} `)) mine.push(o) })
       mine.forEach((b) => spin.attach(b))
       blades.push(spin)
     }
