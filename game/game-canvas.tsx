@@ -127,31 +127,13 @@ function buildShip(flame: boolean): { group: THREE.Group; flame: THREE.Mesh | nu
 
 function buildPilot(): THREE.Group {
   const pilot = new THREE.Group()
-  const suit = new THREE.MeshStandardMaterial({ color: 0x2e3138, roughness: 0.85, metalness: 0.1 })
-  const accent = new THREE.MeshStandardMaterial({ color: 0xb35a2e, roughness: 0.7, metalness: 0.15 })
-
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.72, 6, 14), suit)
-  body.position.y = 0.85
-  pilot.add(body)
-
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.62, 0.22), accent)
-  pack.position.set(0, 0.98, -0.34)
-  pilot.add(pack)
-
-  const helmet = new THREE.Mesh(
-    new THREE.SphereGeometry(0.31, 24, 18),
-    new THREE.MeshStandardMaterial({ color: 0xe9e6df, roughness: 0.35, metalness: 0.05 }),
-  )
-  helmet.position.y = 1.72
-  pilot.add(helmet)
-
-  const visor = new THREE.Mesh(
-    new THREE.SphereGeometry(0.295, 24, 18, -Math.PI / 3.2, Math.PI / 1.6, Math.PI / 3.4, Math.PI / 2.6),
-    new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 1, roughness: 0.22, emissive: 0x2a1a05, emissiveIntensity: 0.6 }),
-  )
-  visor.position.y = 1.72
-  visor.rotation.y = Math.PI
-  pilot.add(visor)
+  // The real pilot model (Blender, built 2026-11-28: Muse blockout, GPT
+  // detail passes, shell-hugging stripe ribbons): ~1.87 m, origin at the
+  // feet, faces +Z — same frame the placeholder used, so walking, camera
+  // and hop code all carry over unchanged.
+  new GLTFLoader().load('/models/pilot.glb', (gltf) => {
+    pilot.add(gltf.scene)
+  }, undefined, () => {})
   return pilot
 }
 
@@ -231,38 +213,32 @@ function buildStarship(): THREE.Group {
 // meltwater up into the frosted tank. Distill feedstock, live on stage.
 function buildDrone() {
   const g = new THREE.Group()
-  const steel = new THREE.MeshStandardMaterial({ color: 0x9aa1ab, roughness: 0.4, metalness: 0.85 })
-  const dark = new THREE.MeshStandardMaterial({ color: 0x2c2f34, roughness: 0.6, metalness: 0.6 })
-  const frost = new THREE.MeshStandardMaterial({ color: 0xd7dee6, roughness: 0.85, metalness: 0.1 })
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.85, 20, 14), steel)
-  body.scale.set(1.25, 0.68, 0.95)
-  g.add(body)
   const blades: THREE.Object3D[] = []
-  for (const sx of [-1, 1]) {
-    const duct = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.1, 10, 24), dark)
-    duct.rotation.x = Math.PI / 2
-    duct.position.set(sx * 1.25, 0.12, 0)
-    g.add(duct)
-    const hub = new THREE.Group()
-    hub.position.copy(duct.position)
-    for (let i = 0; i < 3; i++) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.03, 0.12), dark)
-      blade.rotation.y = (i / 3) * Math.PI
-      hub.add(blade)
+  // The real harvester model (Blender, from Will's concept image,
+  // 2026-11-28): bulbous brushed-steel hull, two downward ducted fans on
+  // tilt actuators, frosted tank slung crosswise under the belly. The
+  // scene's own long beam / hose / melt pool stay (they're tuned to the
+  // terrain), so the model's short built-in FX are hidden. Fan blades
+  // are re-homed into hub spin groups so the animation loop's
+  // rotation.y spin keeps working.
+  new GLTFLoader().load('/models/drone.glb', (gltf) => {
+    const model = gltf.scene
+    model.scale.setScalar(1.5)
+    model.position.y = -2.55
+    model.traverse((o) => {
+      if (o.name === 'Harvest beam' || o.name === 'Melt glow disc' || o.name === 'Umbilical hose') o.visible = false
+    })
+    g.add(model)
+    for (const sx of [-1, 1]) {
+      const spin = new THREE.Group()
+      spin.position.set(sx * 0.8, 1.22, 0)
+      model.add(spin)
+      const mine: THREE.Object3D[] = []
+      model.traverse((o) => { if (o.name.startsWith(`Fan blade ${sx} `)) mine.push(o) })
+      mine.forEach((b) => spin.attach(b))
+      blades.push(spin)
     }
-    g.add(hub)
-    blades.push(hub)
-    const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.24, 0.4, 10, 1, true), dark)
-    bell.position.set(sx * 0.5, -0.5, 0.25)
-    g.add(bell)
-  }
-  const tank = new THREE.Mesh(new THREE.SphereGeometry(0.46, 14, 10), frost)
-  tank.position.set(0, -0.55, -0.15)
-  tank.scale.set(1, 0.85, 1)
-  g.add(tank)
-  const emitter = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.22, 8), dark)
-  emitter.position.set(0, -0.62, 0.3)
-  g.add(emitter)
+  }, undefined, () => {})
   return { group: g, blades }
 }
 
