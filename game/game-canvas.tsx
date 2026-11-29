@@ -125,6 +125,11 @@ function buildShip(flame: boolean): { group: THREE.Group; flame: THREE.Mesh | nu
   return { group, flame: flameMesh }
 }
 
+type PilotRig = {
+  hipL: THREE.Group; kneeL: THREE.Group; hipR: THREE.Group; kneeR: THREE.Group
+  shL: THREE.Group; elL: THREE.Group; shR: THREE.Group; elR: THREE.Group
+}
+
 function buildPilot(): THREE.Group {
   const pilot = new THREE.Group()
   // The real pilot model (Blender, built 2026-11-28: Muse blockout, GPT
@@ -133,8 +138,47 @@ function buildPilot(): THREE.Group {
   // and hop code all carry over unchanged.
   new GLTFLoader().load('/models/pilot.glb', (gltf) => {
     pilot.add(gltf.scene)
+    pilot.userData.rig = buildPilotRig(gltf.scene)
   }, undefined, () => {})
   return pilot
+}
+
+// The GLB is a static assembly of named parts — no skeleton — so the
+// walk cycle is procedural: parts are re-homed into joint pivots at
+// the hips / knees / shoulders / elbows (positions measured off the
+// model) and the surface tick swings them. attach() keeps every part
+// exactly where it was modeled; only the pivots move.
+function buildPilotRig(model: THREE.Group): PilotRig {
+  const byName = new Map<string, THREE.Object3D>()
+  model.traverse((o) => { if (o.name) byName.set(o.name, o) })
+  const pivot = (parent: THREE.Object3D, x: number, y: number, z: number) => {
+    const p = new THREE.Group()
+    p.position.set(x, y, z)
+    parent.add(p)
+    return p
+  }
+  const attach = (p: THREE.Group, names: string[], prefixes: string[] = []) => {
+    const found: THREE.Object3D[] = []
+    byName.forEach((o, n) => {
+      if (names.includes(n) || prefixes.some((pre) => n.startsWith(pre))) found.push(o)
+    })
+    found.forEach((o) => p.attach(o))
+  }
+  const side = (s: number) => {
+    const tag = s < 0 ? '-1' : '1'
+    const hip = pivot(model, s * 0.125, 0.97, 0)
+    attach(hip, [`Thigh ${tag}`, `Thigh cargo pocket ${tag}`, `Thigh pocket flap ${tag}`, `Hip orange piping ${tag}`], [`Thigh pocket seam ${tag} `])
+    const knee = pivot(hip, 0, -0.38, 0)
+    attach(knee, [`Knee joint ${tag}`, `Knee armor ${tag}`, `Knee inset ${tag}`, `Shin ${tag}`, `Outer shin orange ${tag}`, `Shin strap ${tag}`, `Ankle gaiter ${tag}`, `Boot body ${tag}`, `Boot sole ${tag}`, `Rounded boot toe ${tag}`])
+    const sh = pivot(model, s * 0.235, 1.49, 0)
+    attach(sh, [`Shoulder joint ${tag}`, `Upper sleeve ${tag}`, `Upper arm orange band ${tag}`, `Orange shoulder panel ${tag}`])
+    const el = pivot(sh, s * 0.05, -0.27, 0.005)
+    attach(el, [`Elbow joint ${tag}`, `Elbow armor ${tag}`, `Forearm sleeve ${tag}`, `Forearm orange band ${tag}`, `Wrist cuff ${tag}`, `Glove palm ${tag}`, `Glove thumb ${tag}`], [`Glove finger ${tag}-`])
+    return { hip, knee, sh, el }
+  }
+  const L = side(-1)
+  const R = side(1)
+  return { hipL: L.hip, kneeL: L.knee, shL: L.sh, elL: L.el, hipR: R.hip, kneeR: R.knee, shR: R.sh, elR: R.el }
 }
 
 // The ship as she actually is (inspo lock 2026-11-26, starlance-gf-19):
@@ -143,7 +187,7 @@ function buildPilot(): THREE.Group {
 // true model exists; proportions and furniture follow the photo.
 function buildStarship(): THREE.Group {
   const g = new THREE.Group()
-  const steel = new THREE.MeshStandardMaterial({ color: 0xb9bfc9, roughness: 0.35, metalness: 0.85 })
+  const steel = new THREE.MeshStandardMaterial({ color: 0x848b94, roughness: 0.52, metalness: 0.72 })
   const darkSteel = new THREE.MeshStandardMaterial({ color: 0x565b63, roughness: 0.55, metalness: 0.8 })
   const bandMat = new THREE.MeshStandardMaterial({ color: 0x101216, roughness: 0.2, metalness: 0.5 })
   const R = 2.35
@@ -165,6 +209,34 @@ function buildStarship(): THREE.Group {
   nose.scale.y = 2.1
   nose.position.y = baseY + bodyH
   g.add(nose)
+  // Windward heat shield (Will, 2026-11-29): black hexagonal tiles up
+  // one flank, like the real Starship — the sector faces the landing
+  // site and stops short of the fin roots. One InstancedMesh, ~175
+  // ceramic hexes standing just proud of the hull.
+  {
+    const tileGeo = new THREE.CylinderGeometry(0.335, 0.335, 0.055, 6)
+    const tileMat = new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.92, metalness: 0.08 })
+    const spots: { p: THREE.Vector3; q: THREE.Quaternion }[] = []
+    const tUp = new THREE.Vector3(0, 1, 0)
+    const dTheta = 0.6 / R
+    for (let row = 0; row * 0.52 < bodyH - 2.3; row++) {
+      const y = baseY + 0.7 + row * 0.52
+      const off = row % 2 === 0 ? 0 : dTheta / 2
+      for (let th = -1.35 + off; th <= 0.35; th += dTheta) {
+        const radial = new THREE.Vector3(Math.sin(th), 0, Math.cos(th))
+        const q = new THREE.Quaternion().setFromUnitVectors(tUp, radial)
+        q.multiply(new THREE.Quaternion().setFromAxisAngle(tUp, Math.PI / 6))
+        spots.push({ p: radial.clone().multiplyScalar(R + 0.028).setY(y), q })
+      }
+    }
+    const tiles = new THREE.InstancedMesh(tileGeo, tileMat, spots.length)
+    const m4 = new THREE.Matrix4()
+    spots.forEach((s, i) => {
+      m4.compose(s.p, s.q, new THREE.Vector3(1, 1, 1))
+      tiles.setMatrixAt(i, m4)
+    })
+    g.add(tiles)
+  }
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + 0.5
     const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 5.6, 2.2), darkSteel)
@@ -363,7 +435,13 @@ export function GameCanvas() {
       sun.position.set(-14, 20, 8)
       scene.add(sun)
 
-      const groundGeo = new THREE.CircleGeometry(95, 72)
+      // A gridded plane, NOT a circle: CircleGeometry has no interior
+      // vertices (center + rim only), so the displaced hills existed
+      // only in groundHeight() while the mesh rendered as a flat fan —
+      // the pilot sank knee-deep wherever the formula rose above the
+      // fan (Will, 2026-11-29). The grid is displaced by the same
+      // formula groundHeight() samples, so mesh and math agree.
+      const groundGeo = new THREE.PlaneGeometry(190, 190, 108, 108)
       const positions = groundGeo.attributes.position
       for (let i = 0; i < positions.count; i++) {
         const x = positions.getX(i)
@@ -482,6 +560,8 @@ export function GameCanvas() {
         return a + d * k
       }
       let camYaw = -0.15
+      let walkPhase = 0
+      let strideAmp = 0
       let hopY = 0
       let hopV = 0
       const onJump = () => { if (hopY <= 0) hopV = 6.5 }
@@ -520,6 +600,25 @@ export function GameCanvas() {
         }
         const bob = moving ? Math.abs(Math.sin(t * 10)) * 0.06 : Math.abs(Math.sin(t * 0.9)) * 0.03
         pilot.position.y = groundHeight(pilot.position.x, pilot.position.z) + bob + hopY
+        // Walk cycle on the procedural rig: legs swing from the hips,
+        // knees fold as each leg comes forward, arms counter-swing
+        // with a bent elbow (Will, 2026-11-29 — stiff limbs read as a
+        // toy soldier). Amplitude eases in/out so stops don't snap.
+        const rig = pilot.userData.rig as PilotRig | undefined
+        if (rig) {
+          strideAmp += ((moving ? 1 : 0) - strideAmp) * (1 - Math.exp(-dt * 8))
+          if (moving) walkPhase += dt * 9.2
+          const a = strideAmp
+          const ph = walkPhase
+          rig.hipL.rotation.x = -Math.sin(ph) * 0.55 * a
+          rig.hipR.rotation.x = Math.sin(ph) * 0.55 * a
+          rig.kneeL.rotation.x = 0.03 + (0.05 + Math.max(0, Math.sin(ph - 0.55)) * 0.9) * a
+          rig.kneeR.rotation.x = 0.03 + (0.05 + Math.max(0, Math.sin(ph + Math.PI - 0.55)) * 0.9) * a
+          rig.shL.rotation.x = Math.sin(ph) * 0.38 * a
+          rig.shR.rotation.x = -Math.sin(ph) * 0.38 * a
+          rig.elL.rotation.x = -0.04 - (0.18 + Math.max(0, -Math.sin(ph)) * 0.3) * a
+          rig.elR.rotation.x = -0.04 - (0.18 + Math.max(0, Math.sin(ph)) * 0.3) * a
+        }
         if (sorn) {
           sorn.position.y = groundHeight(sorn.position.x, sorn.position.z) + Math.abs(Math.sin(t * 0.8)) * 0.04
           const sdx = pilot.position.x - sorn.position.x
