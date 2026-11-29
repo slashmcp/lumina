@@ -518,16 +518,16 @@ export function GameCanvas() {
       // press MINE, it's harvested, and a new one seeds elsewhere).
       type Deposit = { mesh: THREE.Mesh; kind: 'rock' | 'crystal' }
       const deposits: Deposit[] = []
-      const rockGeo = new THREE.DodecahedronGeometry(0.55)
-      const rockMat = new THREE.MeshStandardMaterial({ color: 0x8d99a6, roughness: 0.9, flatShading: true })
-      const crysGeo = new THREE.OctahedronGeometry(0.6)
-      const crysMat = new THREE.MeshStandardMaterial({ color: 0x9ff5e2, emissive: 0x1d7a68, emissiveIntensity: 0.9, roughness: 0.25, flatShading: true })
+      const depRockGeo = new THREE.DodecahedronGeometry(0.55)
+      const depRockMat = new THREE.MeshStandardMaterial({ color: 0x8d99a6, roughness: 0.9, flatShading: true })
+      const depCrysGeo = new THREE.OctahedronGeometry(0.6)
+      const depCrysMat = new THREE.MeshStandardMaterial({ color: 0x9ff5e2, emissive: 0x1d7a68, emissiveIntensity: 0.9, roughness: 0.25, flatShading: true })
       const seedDeposit = (kind: 'rock' | 'crystal') => {
         const a = Math.random() * Math.PI * 2
         const r = 7 + Math.random() * 24
         const x = Math.cos(a) * r
         const z = Math.sin(a) * r
-        const mesh = new THREE.Mesh(kind === 'rock' ? rockGeo : crysGeo, kind === 'rock' ? rockMat : crysMat)
+        const mesh = new THREE.Mesh(kind === 'rock' ? depRockGeo : depCrysGeo, kind === 'rock' ? depRockMat : depCrysMat)
         mesh.position.set(x, groundHeight(x, z) + 0.55, z)
         mesh.rotation.y = Math.random() * Math.PI
         scene.add(mesh)
