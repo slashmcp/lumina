@@ -821,10 +821,12 @@ export function GameCanvas() {
       let beamCursor = 0
       let fireCooldown = 0
 
-      // Pointer control: hold to steer and fire; release and the ship recenters.
+      // Pointer control: hold to steer and fire; release and the ship
+      // keeps drifting on its velocity (RCS — no recentering).
       let pointerHeld = false
       let targetX = 0
       let targetY = 1.6
+      const shipVel = new THREE.Vector2(0, 0)
       const onDown = (e: PointerEvent) => {
         // Touches that land on HUD controls (sticks, buttons) are not steering.
         if ((e.target as HTMLElement | null)?.closest?.('button, a, input, textarea, form, [data-stick]')) return
@@ -920,44 +922,58 @@ export function GameCanvas() {
         const s = useGameStore.getState()
         const distance = s.distances[s.currentPlanet]
         const closeness = THREE.MathUtils.clamp(1 - distance / 2400, 0, 1)
-        const speed = combat ? 25 + closeness * 11 : 4.5
+        const speed = combat ? 19 + closeness * 8 : 4.5
         const spd = speed
 
-        // Virtual sticks: the left stick flies the ship in every direction;
-        // the right stick turns (analog) and fires while deflected.
+        // RCS navigation (Will, 2026-11-29): thrust and drift — no
+        // springs, no ease-to-target, no recentering. The inputs command
+        // acceleration; velocity integrates and PERSISTS. Cut the input
+        // and the ship keeps drifting until counter-thrust or the frame
+        // edge stops it. The old ease-toward-target + recenter model
+        // swam like a fish; this flies like a ship on cold gas.
         const sL = flightInput.stickL
         const sR = flightInput.stickR
         const stickDriving = sL.active && (Math.abs(sL.x) > 0.08 || Math.abs(sL.y) > 0.08)
+        let thrustX = 0
+        let thrustY = 0
         if (stickDriving) {
-          targetX = sL.x * 3.4
-          targetY = THREE.MathUtils.clamp(1.6 + sL.y * 1.55, 0.1, 3.9)
-        }
-        // Tilt steering: a fresh sensor reading overrides the pointer,
-        // unless a stick is driving.
-        if (!stickDriving && flightInput.tiltOn && performance.now() - tilt.seen < 1500) {
-          if (Math.abs(tilt.x) > 0.03) targetX = tilt.x * 3.4
-          if (Math.abs(tilt.y) > 0.03) targetY = THREE.MathUtils.clamp(1.6 + tilt.y * 1.9, 0.1, 3.9)
+          thrustX = sL.x
+          thrustY = sL.y
+        } else if (flightInput.tiltOn && performance.now() - tilt.seen < 1500) {
+          thrustX = tilt.x
+          thrustY = tilt.y
+        } else if (pointerHeld) {
+          // Proportional burn toward the held point — still inertial,
+          // so it can overshoot and drift past; that's the feel.
+          thrustX = THREE.MathUtils.clamp((targetX - ship.position.x) / 1.1, -1, 1)
+          thrustY = THREE.MathUtils.clamp((targetY - ship.position.y) / 1.1, -1, 1)
         }
         const turn = sR.active ? sR.x : 0
-        if (turn !== 0) targetX = THREE.MathUtils.clamp(targetX + turn * dt * 7.5, -3.4, 3.4)
+        if (turn !== 0) thrustX = THREE.MathUtils.clamp(thrustX + turn, -1, 1)
 
-        // Ship movement: ease toward the pointer target, bank with the turn.
-        const prevX = ship.position.x
-        const prevY = ship.position.y
-        const ease = 1 - Math.exp(-dt * 6.5)
-        ship.position.x += (targetX - ship.position.x) * ease
-        ship.position.y += (targetY - ship.position.y) * ease + (combat ? 0 : Math.sin(t * 1.2) * 0.0015)
-        const vx = dt > 0 ? (ship.position.x - prevX) / dt : 0
-        const vy = dt > 0 ? (ship.position.y - prevY) / dt : 0
-        ship.rotation.z = THREE.MathUtils.clamp(-vx * 0.16, -0.85, 0.85)
-        ship.rotation.x = -Math.PI / 2.25 + THREE.MathUtils.clamp(vy * 0.05, -0.3, 0.3)
-        // RCS: lateral/vertical corrections puff from the opposite side.
+        shipVel.x += thrustX * 15 * dt
+        shipVel.y += thrustY * 15 * dt
+        shipVel.multiplyScalar(Math.exp(-dt * 0.15))
+        if (shipVel.length() > 5.2) shipVel.setLength(5.2)
+        ship.position.x += shipVel.x * dt
+        ship.position.y += shipVel.y * dt
+        if (ship.position.x < -3.4) { ship.position.x = -3.4; shipVel.x = Math.max(0, shipVel.x) }
+        if (ship.position.x > 3.4) { ship.position.x = 3.4; shipVel.x = Math.min(0, shipVel.x) }
+        if (ship.position.y < 0.1) { ship.position.y = 0.1; shipVel.y = Math.max(0, shipVel.y) }
+        if (ship.position.y > 3.9) { ship.position.y = 3.9; shipVel.y = Math.min(0, shipVel.y) }
+        if (!combat) ship.position.y = 1.5 + Math.sin(t * 1.2) * 0.05
+        const vx = shipVel.x
+        const vy = shipVel.y
+        const bankTarget = THREE.MathUtils.clamp(-vx * 0.10, -0.6, 0.6)
+        ship.rotation.z += (bankTarget - ship.rotation.z) * (1 - Math.exp(-dt * 5))
+        ship.rotation.x = -Math.PI / 2.25 + THREE.MathUtils.clamp(vy * 0.04, -0.25, 0.25)
+        // RCS puffs: the burn shows on the side opposite the thrust.
         puffCooldown -= dt
         if (puffCooldown <= 0) {
-          if (vx > 0.7) { firePuffs(-1, 0); puffCooldown = 0.09 }
-          else if (vx < -0.7) { firePuffs(1, 0); puffCooldown = 0.09 }
-          if (vy > 0.7) { firePuffs(0, -1); puffCooldown = 0.09 }
-          else if (vy < -0.7) { firePuffs(0, 1); puffCooldown = 0.09 }
+          if (thrustX > 0.25) { firePuffs(-1, 0); puffCooldown = 0.09 }
+          else if (thrustX < -0.25) { firePuffs(1, 0); puffCooldown = 0.09 }
+          if (thrustY > 0.25) { firePuffs(0, -1); puffCooldown = 0.09 }
+          else if (thrustY < -0.25) { firePuffs(0, 1); puffCooldown = 0.09 }
         }
         puffs.forEach((p) => {
           if (p.life <= 0) return
@@ -968,11 +984,6 @@ export function GameCanvas() {
           ;(p.mesh.material as THREE.MeshBasicMaterial).opacity = 0.5 * k
           if (p.life <= 0) p.mesh.visible = false
         })
-        if (!pointerHeld && turn === 0 && !stickDriving && combat) {
-          targetX *= Math.exp(-dt * 1.4)
-          targetY += (1.6 - targetY) * Math.exp(-dt * 1.4)
-        }
-
         // Firing.
         fireCooldown -= dt
         if (combat && (pointerHeld || (sR.active && Math.hypot(sR.x, sR.y) > 0.35)) && fireCooldown <= 0) {
