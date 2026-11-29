@@ -138,12 +138,20 @@ button:focus-visible, input:focus-visible { outline: 2px solid #65e8ef; outline-
 @media (orientation: landscape) and (max-height: 600px) {
   .mode-surface .surface-landmark { display: none; }
   .mode-surface .flight-header small { display: none; }
-  .mode-surface .surface-status { top: 54px; gap: 4px; }
-  .mode-surface .surface-status .metric { padding: 5px 6px; background: rgba(8,13,18,.45); }
-  .mode-surface .surface-status .metric-value { margin-top: 3px; font-size: 13px; }
-  .mode-surface .surface-bottom { left: 96px; right: 96px; }
+  /* One slim top bar: brand left, stats as a bare inline strip in the middle,
+     night chip right - no separate status row eating the scene (Will, Nov 28). */
+  .mode-surface .flight-header { align-items: center; }
+  .mode-surface .brand-chip .brand-mark { width: 26px; height: 26px; font-size: 12px; }
+  .mode-surface .brand-chip strong { font-size: 12px; }
+  .mode-surface .day-chip { display: flex; align-items: center; gap: 5px; }
+  .mode-surface .day-chip strong { font-size: 10px; }
+  .mode-surface .surface-status { top: 14px; left: 168px; right: 148px; display: flex; justify-content: center; gap: 16px; }
+  .mode-surface .surface-status .metric { display: flex; align-items: baseline; gap: 5px; min-width: 0; padding: 0; border: none; background: none; backdrop-filter: none; }
+  .mode-surface .surface-status .metric-head { font-size: 8px; white-space: nowrap; }
+  .mode-surface .surface-status .metric-value { margin-top: 0; font-size: 13px; white-space: nowrap; }
+  .mode-surface .surface-bottom { left: 120px; right: 120px; }
   .mode-surface .action-grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .mode-surface .action-button { min-height: 44px; padding: 6px 8px; background: rgba(9,14,19,.55); }
+  .mode-surface .action-button { min-height: 40px; padding: 5px 8px; background: rgba(9,14,19,.55); }
   .mode-surface .action-button small { display: none; }
 }
 .land-button small { margin-left: 8px; }
