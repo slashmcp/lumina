@@ -193,3 +193,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid #65e8ef; outline-
 /* Title Launch mission button — compact, not a full-width slab
    (Will, 2026-11-29). */
 .launch-button { width: fit-content; min-height: 46px; margin-inline: auto; padding: 0 18px; font-size: 12px; }
+
+/* Soundtrack mute toggle (ship + surface). */
+.audio-toggle { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 70px; z-index: 9; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(185,212,215,.25); background: rgba(9,14,19,.72); color: #bfeef2; cursor: pointer; }

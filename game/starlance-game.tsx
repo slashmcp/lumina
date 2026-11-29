@@ -1,10 +1,11 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, CircleHelp, Compass, Fuel, Gauge, Gem, MessageCircle, Moon, Mountain, Package, Pickaxe, Radio, Rocket, Shield, Sparkles, Sun, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, CircleHelp, Compass, Fuel, Gauge, Gem, MessageCircle, Moon, Mountain, Package, Pickaxe, Radio, Rocket, Shield, Sparkles, Sun, Volume2, VolumeX, X } from 'lucide-react'
 import { GameCanvas } from './game-canvas'
 import { PLANETS, useGameStore, type PlanetName } from './store'
 import { flightInput } from './input'
+import { gameAudio } from './audio'
 
 type PipLine = { from: 'pip' | 'pilot'; text: string }
 
@@ -150,6 +151,17 @@ export function StarlanceGame() {
     return () => window.clearInterval(tick)
   }, [mode])
 
+  const [muted, setMuted] = useState(false)
+  // Soundtrack follows the mode: ship bed inside, wind on the surface
+  // (game/audio.ts — all synthesized, no audio files).
+  useEffect(() => { gameAudio.setMode(mode) }, [mode])
+  const toggleMute = () => {
+    const next = !muted
+    setMuted(next)
+    gameAudio.unlock()
+    gameAudio.setMuted(next)
+  }
+
   const [mineHint, setMineHint] = useState('')
   const welcomedRef = useRef(false)
   // Entering the ship: Pip greets the captain out loud and the chat
@@ -169,12 +181,14 @@ export function StarlanceGame() {
   useEffect(() => {
     const onMined = (event: Event) => {
       const kind = (event as CustomEvent<'rock' | 'crystal'>).detail
+      gameAudio.mine(kind)
       addYield(kind)
       setMined(true)
       setMineHint(kind === 'rock' ? 'ROCK SECURED · +2 ROCK' : 'CRYSTAL SECURED · +1 GEM')
       window.setTimeout(() => setMineHint(''), 2600)
     }
     const onMiss = (event: Event) => {
+      gameAudio.mineMiss()
       const dist = (event as CustomEvent<number>).detail
       setMineHint(`NO DEPOSIT IN RANGE · NEAREST ${dist}M`)
       window.setTimeout(() => setMineHint(''), 2600)
@@ -212,7 +226,7 @@ export function StarlanceGame() {
   const goSurface = () => setMode('SURFACE')
   const blastoff = () => setMode('LAUNCH')
 
-  return <main className={`game-shell mode-${mode.toLowerCase()}`} onPointerDown={(event) => { pointerStart.current = event.clientX }} onPointerMove={(event) => {
+  return <main className={`game-shell mode-${mode.toLowerCase()}`} onPointerDown={(event) => { pointerStart.current = event.clientX; gameAudio.unlock() }} onPointerMove={(event) => {
     if (pointerStart.current === null || mode !== 'FLIGHT') return
     const delta = Math.max(-1, Math.min(1, (event.clientX - pointerStart.current) / 110))
     setSteering(delta)
@@ -296,7 +310,7 @@ export function StarlanceGame() {
           </div>
           <div className="console-hold"><span>HOLD VALUE</span><strong>¢{holdValue.toLocaleString()}</strong><small>{rock + crystal} UNITS CARGO</small></div>
         </div>
-        <div className="ship-actions"><button className="conversion-button" onClick={distillFuel} disabled={rock < 4 || fuel >= 100}><span className="conversion-icon"><Fuel size={18} /></span><span><strong>Distill fuel</strong><small>4 rock → +18% fuel</small></span><span className="convert-mark">↗</span></button><button className="conversion-button" onClick={forgeWeapon} disabled={crystal < 2}><span className="conversion-icon amber"><Sparkles size={18} /></span><span><strong>Forge weapon</strong><small>2 crystal → +1 bomb <b>· {bombs} READY</b></small></span><span className="convert-mark">↗</span></button></div>
+        <div className="ship-actions"><button className="conversion-button" onClick={() => { gameAudio.distill(); distillFuel() }} disabled={rock < 4 || fuel >= 100}><span className="conversion-icon"><Fuel size={18} /></span><span><strong>Distill fuel</strong><small>4 rock → +18% fuel</small></span><span className="convert-mark">↗</span></button><button className="conversion-button" onClick={() => { gameAudio.forge(); forgeWeapon() }} disabled={crystal < 2}><span className="conversion-icon amber"><Sparkles size={18} /></span><span><strong>Forge weapon</strong><small>2 crystal → +1 bomb <b>· {bombs} READY</b></small></span><span className="convert-mark">↗</span></button></div>
         <div className="ship-launch-row">
           <button className="exit-vehicle-button" onClick={goSurface}><ChevronDown size={15} /> EXIT VEHICLE</button>
           <button className="blastoff-button-red" onClick={blastoff}><span>BLASTOFF</span><Rocket size={15} /><small>RETURN TO ORBIT</small></button>
@@ -308,5 +322,6 @@ export function StarlanceGame() {
     {mode === 'STRANDED' && <section className="stranded-screen"><div className="stranded-stars" /><div className="distress-mark"><Radio size={26} /></div><span className="eyebrow"><span /> SIGNAL LOST</span><h1>STRANDED</h1><p>Fuel reserves depleted.<br />The stars go quiet around you.</p><div className="distress-data"><span>LAST KNOWN SECTOR<strong>OUTER REACH · 07</strong></span><span>SHIP STATUS<strong>POWER OFFLINE</strong></span></div><button className="primary-button" onClick={() => { restart(); setPipOpen(false) }}><span>Restart mission</span><Rocket size={18} /></button><small className="distress-footer">A NEW FLIGHT LOG WILL BEGIN</small></section>}
 
     {pipOpen && <div className="pip-backdrop" onClick={() => setPipOpen(false)}><section className="pip-panel" onClick={(event) => event.stopPropagation()} aria-label="Pip ship AI chat" role="dialog" aria-modal="true"><div className="pip-handle" /><header className="pip-header"><div className="pip-avatar"><span className="pip-face"><i /><i /></span></div><div><strong>PIP <span>SHIP AI</span></strong><small><i /> ONLINE · WAYFARER SYSTEMS</small></div><button className="icon-button" aria-label="Close Pip chat" onClick={() => setPipOpen(false)}><X size={18} /></button></header><div className="pip-intro"><span>MISSION ASSISTANT</span><p>Navigation, mining intel, or a little encouragement. I&apos;m here.</p></div><div className="pip-messages" aria-live="polite">{pipLines.map((line, index) => <div key={`${line.from}-${index}`} className={`chat-line ${line.from}`}><span>{line.from === 'pip' ? 'PIP' : 'YOU'}</span><p>{line.text}</p></div>)}</div><form className="pip-compose" onSubmit={(event) => { event.preventDefault(); void sendMessage() }}><input aria-label="Message Pip" placeholder="Ask Pip anything…" value={question} onChange={(event) => setQuestion(event.target.value)} /><button type="submit" aria-label="Send message" disabled={!question.trim()}><ArrowRight size={18} /></button></form></section></div>}
+    {(mode === 'SHIP' || mode === 'SURFACE') && <button className="audio-toggle" onClick={toggleMute} aria-label={muted ? 'Unmute sound' : 'Mute sound'}>{muted ? <VolumeX size={17} /> : <Volume2 size={17} />}</button>}
   </main>
 }
