@@ -517,7 +517,7 @@ export function GameCanvas() {
       // Mineable deposits (Will, 2026-11-29: MINE was a stub that just
       // bumped counters — now real nodes in the world: walk up to one,
       // press MINE, it's harvested, and a new one seeds elsewhere).
-      type Deposit = { mesh: THREE.Mesh; kind: 'rock' | 'crystal' }
+      type Deposit = { mesh: THREE.Mesh; ring: THREE.Mesh; kind: 'rock' | 'crystal' }
       const deposits: Deposit[] = []
       const depRockGeo = new THREE.DodecahedronGeometry(0.55)
       const depRockMat = new THREE.MeshStandardMaterial({ color: 0x8d99a6, roughness: 0.9, flatShading: true })
@@ -532,7 +532,17 @@ export function GameCanvas() {
         mesh.position.set(x, groundHeight(x, z) + 0.55, z)
         mesh.rotation.y = Math.random() * Math.PI
         scene.add(mesh)
-        deposits.push({ mesh, kind })
+        // A pulsing ground ring marks mineable deposits so they read
+        // as targets, not scenery (playtesters kept mining beside
+        // decorative rocks and seeing nothing happen to them).
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.85, 1.08, 32),
+          new THREE.MeshBasicMaterial({ color: kind === 'crystal' ? 0x53ffd9 : 0xffc46b, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+        )
+        ring.rotation.x = -Math.PI / 2
+        ring.position.set(x, groundHeight(x, z) + 0.07, z)
+        scene.add(ring)
+        deposits.push({ mesh, ring, kind })
       }
       for (let i = 0; i < 10; i++) seedDeposit(i % 3 === 2 ? 'crystal' : 'rock')
 
@@ -561,11 +571,13 @@ export function GameCanvas() {
         group.lookAt(to)
         group.rotateX(Math.PI / 2)
         scene.add(group)
-        beams.push({ group, dieAt: performance.now() + 420 })
+        beams.push({ group, dieAt: performance.now() + 800 })
       }
-      const shatter = (mesh: THREE.Mesh, kind: 'rock' | 'crystal') => {
-        const pos = mesh.position.clone()
-        scene.remove(mesh)
+      const shatter = (dep: Deposit) => {
+        const kind = dep.kind
+        const pos = dep.mesh.position.clone()
+        scene.remove(dep.mesh)
+        scene.remove(dep.ring)
         for (let i = 0; i < 7; i++) {
           const s = new THREE.Mesh(kind === 'rock' ? depRockGeo : depCrysGeo, kind === 'rock' ? depRockMat : depCrysMat)
           s.scale.setScalar(0.3 + Math.random() * 0.3)
@@ -575,7 +587,7 @@ export function GameCanvas() {
             mesh: s,
             vel: new THREE.Vector3((Math.random() - 0.5) * 3.2, 2.2 + Math.random() * 1.6, (Math.random() - 0.5) * 3.2),
             spin: new THREE.Vector3(Math.random() * 6, Math.random() * 6, Math.random() * 6),
-            dieAt: performance.now() + 850,
+            dieAt: performance.now() + 1500,
           })
         }
       }
@@ -590,14 +602,14 @@ export function GameCanvas() {
         }
         if (best && bestD <= 5.5) {
           const kind = best.kind
-          const targetMesh = best.mesh
+          const target = best
           deposits.splice(deposits.indexOf(best), 1)
-          pilot.rotation.y = Math.atan2(targetMesh.position.x - pilot.position.x, targetMesh.position.z - pilot.position.z)
+          pilot.rotation.y = Math.atan2(target.mesh.position.x - pilot.position.x, target.mesh.position.z - pilot.position.z)
           gameAudio.zap()
-          fireLaser(targetMesh.position.clone().setY(targetMesh.position.y + 0.1))
+          fireLaser(target.mesh.position.clone().setY(target.mesh.position.y + 0.1))
           window.setTimeout(() => {
             if (mineDisposed) return
-            shatter(targetMesh, kind)
+            shatter(target)
             window.dispatchEvent(new CustomEvent('starlance:mined', { detail: kind }))
             window.setTimeout(() => { if (!mineDisposed) seedDeposit(kind) }, 4000)
           }, 380)
@@ -776,6 +788,7 @@ export function GameCanvas() {
         for (const d of deposits) {
           d.mesh.rotation.y += dt * 0.6
           d.mesh.position.y = groundHeight(d.mesh.position.x, d.mesh.position.z) + 0.55 + Math.sin(t * 1.7 + d.mesh.position.x) * 0.07
+          ;(d.ring.material as THREE.MeshBasicMaterial).opacity = 0.38 + Math.sin(t * 3 + d.mesh.position.x) * 0.2
         }
         const nowMs = performance.now()
         for (let i = beams.length - 1; i >= 0; i--) {
