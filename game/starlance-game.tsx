@@ -94,7 +94,17 @@ export function StarlanceGame() {
   const [pipOpen, setPipOpen] = useState(false)
   const [question, setQuestion] = useState('')
   const [pipLines, setPipLines] = useState<PipLine[]>([{ from: 'pip', text: 'Flight systems nominal. Where should we point this thing?' }])
-  const [tiltOn, setTiltOn] = useState(true)
+  const [tiltOn, setTiltOn] = useState(false)
+  // Title slideshow (Will, 2026-11-29): the inspiration photos, not a
+  // single cover image — key art, the Starship reference, the pilot,
+  // the drone, Sorn, the harvester at work. Crossfades every 4.5 s.
+  const TITLE_SLIDES = ['/inspo/keyart.jpg', '/inspo/starship.jpg', '/inspo/pilot.jpg', '/inspo/drone.jpg', '/inspo/sorn.jpg', '/inspo/harvest.jpg']
+  const [slide, setSlide] = useState(0)
+  useEffect(() => {
+    if (mode !== 'TITLE') return
+    const id = window.setInterval(() => setSlide((s) => (s + 1) % TITLE_SLIDES.length), 4500)
+    return () => window.clearInterval(id)
+  }, [mode])
   const toggleTilt = async () => {
     const next = !tiltOn
     if (next) {
@@ -155,7 +165,8 @@ export function StarlanceGame() {
     {mode !== 'TITLE' && mode !== 'STRANDED' && <GameCanvas />}
 
     {mode === 'TITLE' && <section className="title-screen">
-      <div className="title-art" role="img" aria-label="A silver exploration ship heads toward distant worlds." />
+      {TITLE_SLIDES.map((src, i) => <div key={src} className={`title-art ${i === slide ? 'active' : ''}`} style={{ backgroundImage: `url(${src})` }} role="img" aria-label="Starlance inspiration artwork" />)}
+      <div className="title-shade" />
       <div className="title-vignette" />
       <div className="title-top"><span className="signal"><i /> LONG-RANGE TRANSMISSION</span><span className="build-code">FIELD LOG · 07.24</span></div>
       <div className="title-copy">
@@ -204,6 +215,7 @@ export function StarlanceGame() {
         <div className="action-grid"><button className="action-button" onClick={() => { jump(); setMined(false); window.dispatchEvent(new CustomEvent('starlance:jump')) }}><ArrowUp size={18} /><strong>JUMP</strong><small>BOOST · 3 FUEL</small></button><button className="action-button mine-button" onClick={() => { mine(); setMined(true) }}><Pickaxe size={18} /><strong>MINE</strong><small>+2 ROCK · +1 GEM</small></button><button className="action-button" onClick={() => setPipOpen(true)}><Radio size={18} /><strong>CALL</strong><small>OPEN PIP COMMS</small></button><button className="action-button ship-button" onClick={() => setMode('SHIP')}><Rocket size={18} /><strong>SHIP</strong><small>RETURN TO SHIP</small></button></div>
       </div>
       <Stick side="left" input={flightInput.stickL} />
+      <Stick side="right" input={flightInput.stickR} />
     </>}
 
     {mode === 'LAUNCH' && <video className="launch-video" src="/blastoff.mp4" preload="auto" autoPlay muted playsInline onEnded={() => setMode('FLIGHT')} onClick={() => setMode('FLIGHT')} onError={() => setMode('FLIGHT')} />}

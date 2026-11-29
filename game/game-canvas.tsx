@@ -498,7 +498,7 @@ export function GameCanvas() {
 
       // The Starship, landed — she towers over the site, as she should.
       const ship = buildStarship()
-      ship.position.set(-16, groundHeight(-16, -29) - 0.2, -29)
+      ship.position.set(-11.5, groundHeight(-11.5, -20.5) - 0.2, -20.5)
       ship.rotation.y = 0.55
       scene.add(ship)
 
@@ -560,6 +560,7 @@ export function GameCanvas() {
         return a + d * k
       }
       let camYaw = -0.15
+      let camPitch = 0.34
       let walkPhase = 0
       let strideAmp = 0
       let hopY = 0
@@ -591,7 +592,6 @@ export function GameCanvas() {
             pilot.position.z *= 34 / r
           }
           pilot.rotation.y = angleLerp(pilot.rotation.y, Math.atan2(mx, mz), 1 - Math.exp(-dt * 10))
-          camYaw = angleLerp(camYaw, pilot.rotation.y + Math.PI, 1 - Math.exp(-dt * 1.6))
         }
         if (hopV !== 0 || hopY > 0) {
           hopY += hopV * dt
@@ -634,10 +634,18 @@ export function GameCanvas() {
         poolMat.opacity = 0.26 + Math.sin(t * 2.4) * 0.08
         pool.scale.setScalar(1 + Math.sin(t * 2.4) * 0.05)
         pilot.rotation.z = moving ? Math.sin(t * 10) * 0.045 : 0
+        // Right stick is the camera (Will, 2026-11-29): left stick
+        // walks, right stick moves the head — yaw orbits, pitch
+        // raises/lowers. No auto-trail behind the pilot anymore.
+        const sR = flightInput.stickR
+        if (sR.active) {
+          camYaw -= sR.x * dt * 2.8
+          camPitch = THREE.MathUtils.clamp(camPitch + sR.y * dt * 1.5, -0.3, 1.05)
+        }
         camTarget.set(
-          pilot.position.x + Math.sin(camYaw) * 7.5,
-          pilot.position.y + 3.0,
-          pilot.position.z + Math.cos(camYaw) * 7.5,
+          pilot.position.x + Math.sin(camYaw) * Math.cos(camPitch) * 7.5,
+          pilot.position.y + 1.7 + Math.sin(camPitch) * 7.5,
+          pilot.position.z + Math.cos(camYaw) * Math.cos(camPitch) * 7.5,
         )
         camera.position.lerp(camTarget, 1 - Math.exp(-dt * 4))
         camera.lookAt(pilot.position.x, pilot.position.y + 1.25, pilot.position.z)
