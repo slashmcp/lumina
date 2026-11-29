@@ -27,7 +27,7 @@ type GameState = {
   addRing: () => void
   addHoldValue: (amount: number) => void
   addRock: (amount: number) => void
-  mine: () => void
+  addYield: (kind: 'rock' | 'crystal') => void
   jump: () => void
   distillFuel: () => void
   forgeWeapon: () => void
@@ -61,7 +61,9 @@ export const useGameStore = create<GameState>((set, get) => ({
   addRing: () => set((state) => ({ rings: state.rings + 1 })),
   addHoldValue: (amount) => set((state) => ({ holdValue: state.holdValue + amount })),
   addRock: (amount) => set((state) => ({ rock: state.rock + amount })),
-  mine: () => set((state) => ({ rock: state.rock + 2, crystal: state.crystal + 1, holdValue: state.holdValue + 165 })),
+  addYield: (kind) => set((state) => kind === 'rock'
+    ? { rock: state.rock + 2, holdValue: state.holdValue + 110 }
+    : { crystal: state.crystal + 1, holdValue: state.holdValue + 110 }),
   jump: () => set((state) => ({ fuel: Math.max(0, state.fuel - 3) })),
   distillFuel: () => {
     const { rock, fuel } = get()

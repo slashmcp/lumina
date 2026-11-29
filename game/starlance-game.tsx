@@ -8,6 +8,23 @@ import { flightInput } from './input'
 
 type PipLine = { from: 'pip' | 'pilot'; text: string }
 
+// Pip's voice (Will, 2026-11-29): her lines are spoken aloud with the
+// device's built-in text-to-speech — no service, no key, works offline.
+function speakPip(text: string) {
+  try {
+    const synth = window.speechSynthesis
+    if (!synth) return
+    synth.cancel()
+    const utterance = new SpeechSynthesisUtterance(text)
+    utterance.pitch = 1.3
+    utterance.rate = 1.03
+    const voices = synth.getVoices()
+    const voice = voices.find((v) => v.lang.startsWith('en') && /female|zira|samantha|google us english/i.test(v.name)) ?? voices.find((v) => v.lang.startsWith('en'))
+    if (voice) utterance.voice = voice
+    synth.speak(utterance)
+  } catch { /* no TTS on this device — the text still shows in chat */ }
+}
+
 const planetNotes: Record<PlanetName, string> = {
   'Lyra Prime': 'Blue-glass canyons. Rich in deep-core crystal.',
   'Kestrel Reach': 'A quiet red-rock belt. Good salvage prospects.',
@@ -86,7 +103,7 @@ export function StarlanceGame() {
   const setFuel = useGameStore((state) => state.setFuel)
   const setDistances = useGameStore((state) => state.setDistances)
   const setCurrentPlanet = useGameStore((state) => state.setCurrentPlanet)
-  const mine = useGameStore((state) => state.mine)
+  const addYield = useGameStore((state) => state.addYield)
   const jump = useGameStore((state) => state.jump)
   const distillFuel = useGameStore((state) => state.distillFuel)
   const forgeWeapon = useGameStore((state) => state.forgeWeapon)
@@ -133,6 +150,43 @@ export function StarlanceGame() {
     return () => window.clearInterval(tick)
   }, [mode])
 
+  const [mineHint, setMineHint] = useState('')
+  const welcomedRef = useRef(false)
+  // Entering the ship: Pip greets the captain out loud and the chat
+  // opens on its own (Will, 2026-11-29).
+  useEffect(() => {
+    if (mode === 'SHIP' && !welcomedRef.current) {
+      welcomedRef.current = true
+      const text = 'Welcome back aboard, Captain. Console is green — cargo, fuel and shield are on the board.'
+      setPipLines((lines) => [...lines, { from: 'pip', text }])
+      setPipOpen(true)
+      speakPip(text)
+    }
+    if (mode !== 'SHIP') welcomedRef.current = false
+  }, [mode])
+  // Mining results come back from the 3D scene: a harvested deposit
+  // pays out here; a miss reports how far the nearest deposit is.
+  useEffect(() => {
+    const onMined = (event: Event) => {
+      const kind = (event as CustomEvent<'rock' | 'crystal'>).detail
+      addYield(kind)
+      setMined(true)
+      setMineHint(kind === 'rock' ? 'ROCK SECURED · +2 ROCK' : 'CRYSTAL SECURED · +1 GEM')
+      window.setTimeout(() => setMineHint(''), 2600)
+    }
+    const onMiss = (event: Event) => {
+      const dist = (event as CustomEvent<number>).detail
+      setMineHint(`NO DEPOSIT IN RANGE · NEAREST ${dist}M`)
+      window.setTimeout(() => setMineHint(''), 2600)
+    }
+    window.addEventListener('starlance:mined', onMined)
+    window.addEventListener('starlance:mine-miss', onMiss)
+    return () => {
+      window.removeEventListener('starlance:mined', onMined)
+      window.removeEventListener('starlance:mine-miss', onMiss)
+    }
+  }, [addYield])
+
   const setSteering = (value: number) => window.dispatchEvent(new CustomEvent('starlance:steer', { detail: value }))
   const sendMessage = async () => {
     const text = question.trim()
@@ -143,8 +197,11 @@ export function StarlanceGame() {
       const response = await fetch('/api/pip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text, planet: currentPlanet, mode }) })
       const data = await response.json()
       setPipLines((lines) => [...lines, { from: 'pip', text: data.reply }])
+      speakPip(data.reply as string)
     } catch {
-      setPipLines((lines) => [...lines, { from: 'pip', text: `Copy that. ${planetNotes[currentPlanet]}` }])
+      const reply = `Copy that. ${planetNotes[currentPlanet]}`
+      setPipLines((lines) => [...lines, { from: 'pip', text: reply }])
+      speakPip(reply)
     }
   }
 
@@ -210,9 +267,9 @@ export function StarlanceGame() {
     {mode === 'SURFACE' && <>
       <header className="flight-header surface-header"><div className="brand-chip"><span className="brand-mark">S</span><div><strong>{currentPlanet.toUpperCase()}</strong><small>SURFACE EXPEDITION <i /> LIVE</small></div></div><div className="day-chip"><Moon size={15} /><span>NIGHT SIDE</span><strong>PERMANENT</strong></div></header>
       <div className="surface-status"><Metric label="FUEL" value={Math.ceil(fuel)} unit="%" icon={Fuel} /><Metric label="SHIELD" value={shield} unit="%" icon={Shield} /><Metric label="ROCK" value={rock} icon={Mountain} /><Metric label="CRYSTAL" value={crystal} icon={Gem} /></div>
-      <div className="surface-landmark"><span className="eyebrow"><span /> UNKNOWN TERRAIN</span><h2>THE GLASS<br />CANYON</h2><p>{mined ? 'Fresh deposits exposed. Pip is scanning for more.' : 'A mineral seam glows beneath the fractured ice.'}</p><span className="scan-line" /></div>
+      <div className="surface-landmark"><span className="eyebrow"><span /> UNKNOWN TERRAIN</span><h2>THE GLASS<br />CANYON</h2><p>{mineHint || (mined ? 'Fresh deposits exposed. Pip is scanning for more.' : 'A mineral seam glows beneath the fractured ice.')}</p><span className="scan-line" /></div>
       <div className="surface-bottom">
-        <div className="action-grid"><button className="action-button" onClick={() => { jump(); setMined(false); window.dispatchEvent(new CustomEvent('starlance:jump')) }}><ArrowUp size={18} /><strong>JUMP</strong><small>BOOST · 3 FUEL</small></button><button className="action-button mine-button" onClick={() => { mine(); setMined(true) }}><Pickaxe size={18} /><strong>MINE</strong><small>+2 ROCK · +1 GEM</small></button><button className="action-button" onClick={() => setPipOpen(true)}><Radio size={18} /><strong>CALL</strong><small>OPEN PIP COMMS</small></button><button className="action-button ship-button" onClick={() => setMode('SHIP')}><Rocket size={18} /><strong>SHIP</strong><small>RETURN TO SHIP</small></button></div>
+        <div className="action-grid"><button className="action-button" onClick={() => { jump(); setMined(false); window.dispatchEvent(new CustomEvent('starlance:jump')) }}><ArrowUp size={18} /><strong>JUMP</strong><small>BOOST · 3 FUEL</small></button><button className="action-button mine-button" onClick={() => window.dispatchEvent(new CustomEvent('starlance:mine'))}><Pickaxe size={18} /><strong>MINE</strong><small>+2 ROCK · +1 GEM</small></button><button className="action-button" onClick={() => { setPipOpen(true); const text = 'Right here, Captain. Comms are open — ask me anything.'; setPipLines((lines) => [...lines, { from: 'pip', text }]); speakPip(text) }}><Radio size={18} /><strong>CALL</strong><small>OPEN PIP COMMS</small></button><button className="action-button ship-button" onClick={() => setMode('SHIP')}><Rocket size={18} /><strong>SHIP</strong><small>RETURN TO SHIP</small></button></div>
       </div>
       <Stick side="left" input={flightInput.stickL} />
       <Stick side="right" input={flightInput.stickR} label="STICK · CAMERA" />

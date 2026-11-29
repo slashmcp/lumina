@@ -513,6 +513,48 @@ export function GameCanvas() {
       pilot.rotation.y = -0.35
       scene.add(pilot)
 
+      // Mineable deposits (Will, 2026-11-29: MINE was a stub that just
+      // bumped counters — now real nodes in the world: walk up to one,
+      // press MINE, it's harvested, and a new one seeds elsewhere).
+      type Deposit = { mesh: THREE.Mesh; kind: 'rock' | 'crystal' }
+      const deposits: Deposit[] = []
+      const rockGeo = new THREE.DodecahedronGeometry(0.55)
+      const rockMat = new THREE.MeshStandardMaterial({ color: 0x8d99a6, roughness: 0.9, flatShading: true })
+      const crysGeo = new THREE.OctahedronGeometry(0.6)
+      const crysMat = new THREE.MeshStandardMaterial({ color: 0x9ff5e2, emissive: 0x1d7a68, emissiveIntensity: 0.9, roughness: 0.25, flatShading: true })
+      const seedDeposit = (kind: 'rock' | 'crystal') => {
+        const a = Math.random() * Math.PI * 2
+        const r = 7 + Math.random() * 24
+        const x = Math.cos(a) * r
+        const z = Math.sin(a) * r
+        const mesh = new THREE.Mesh(kind === 'rock' ? rockGeo : crysGeo, kind === 'rock' ? rockMat : crysMat)
+        mesh.position.set(x, groundHeight(x, z) + 0.55, z)
+        mesh.rotation.y = Math.random() * Math.PI
+        scene.add(mesh)
+        deposits.push({ mesh, kind })
+      }
+      for (let i = 0; i < 10; i++) seedDeposit(i % 3 === 2 ? 'crystal' : 'rock')
+      let mineDisposed = false
+      const onMine = () => {
+        let best: Deposit | null = null
+        let bestD = Infinity
+        for (const d of deposits) {
+          const dist = Math.hypot(d.mesh.position.x - pilot.position.x, d.mesh.position.z - pilot.position.z)
+          if (dist < bestD) { bestD = dist; best = d }
+        }
+        if (best && bestD <= 5.5) {
+          const kind = best.kind
+          scene.remove(best.mesh)
+          deposits.splice(deposits.indexOf(best), 1)
+          window.dispatchEvent(new CustomEvent('starlance:mined', { detail: kind }))
+          window.setTimeout(() => { if (!mineDisposed) seedDeposit(kind) }, 4000)
+        } else {
+          window.dispatchEvent(new CustomEvent('starlance:mine-miss', { detail: Math.round(bestD) }))
+        }
+      }
+      window.addEventListener('starlance:mine', onMine)
+      cleanupFns.push(() => { mineDisposed = true; window.removeEventListener('starlance:mine', onMine) })
+
       // Sorn, ported from v1 — he keeps near the ship, watching the pilot.
       let sorn: THREE.Group | null = null
       new GLTFLoader().load('/models/sorn.glb', (gltf) => {
@@ -673,6 +715,10 @@ export function GameCanvas() {
           rig.shR.rotation.x = -Math.sin(ph) * 0.38 * a
           rig.elL.rotation.x = -0.04 - (0.18 + Math.max(0, -Math.sin(ph)) * 0.3) * a
           rig.elR.rotation.x = -0.04 - (0.18 + Math.max(0, Math.sin(ph)) * 0.3) * a
+        }
+        for (const d of deposits) {
+          d.mesh.rotation.y += dt * 0.6
+          d.mesh.position.y = groundHeight(d.mesh.position.x, d.mesh.position.z) + 0.55 + Math.sin(t * 1.7 + d.mesh.position.x) * 0.07
         }
         if (sorn) {
           sorn.position.y = groundHeight(sorn.position.x, sorn.position.z) + Math.abs(Math.sin(t * 0.8)) * 0.04
