@@ -707,6 +707,10 @@ export function GameCanvas() {
           if (moving) walkPhase += dt * 9.2
           const a = strideAmp
           const ph = walkPhase
+          // A touch of body roll with the stride — from behind (the
+          // follow camera's usual view) the stride is in the depth
+          // plane and reads as gliding without it (playtest note).
+          pilot.rotation.z = Math.sin(ph) * 0.05 * a
           rig.hipL.rotation.x = -Math.sin(ph) * 0.55 * a
           rig.hipR.rotation.x = Math.sin(ph) * 0.55 * a
           rig.kneeL.rotation.x = 0.03 + (0.05 + Math.max(0, Math.sin(ph - 0.55)) * 0.9) * a

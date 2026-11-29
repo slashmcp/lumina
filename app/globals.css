@@ -178,3 +178,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid #65e8ef; outline-
 .exit-vehicle-button { flex: 1; min-height: 46px; display: flex; align-items: center; justify-content: center; gap: 7px; background: rgba(9,15,20,.78); border: 1px solid rgba(112,230,237,.5); border-radius: 3px; color: #bfeef2; font-size: 11px; font-weight: 700; letter-spacing: .1em; cursor: pointer; }
 .blastoff-button-red { flex: 1; min-height: 46px; display: flex; align-items: center; justify-content: center; gap: 7px; background: linear-gradient(180deg, #e5484d, #b3272e); border: 1px solid rgba(255,130,130,.55); border-radius: 3px; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .1em; cursor: pointer; box-shadow: 0 4px 16px rgba(229,72,77,.35); }
 .blastoff-button-red small { font-size: 7px; font-weight: 600; letter-spacing: .08em; opacity: .75; }
+
+/* Action buttons must win taps over the stick capture zones (the
+   zones are huge invisible corner areas that were swallowing the
+   JUMP/MINE/CALL/SHIP buttons — playtest 2026-11-29). */
+.surface-bottom { z-index: 5; }
