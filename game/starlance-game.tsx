@@ -271,6 +271,7 @@ export function StarlanceGame() {
       <div className="surface-bottom">
         <div className="action-grid"><button className="action-button" onClick={() => { jump(); setMined(false); window.dispatchEvent(new CustomEvent('starlance:jump')) }}><ArrowUp size={18} /><strong>JUMP</strong><small>BOOST · 3 FUEL</small></button><button className="action-button mine-button" onClick={() => window.dispatchEvent(new CustomEvent('starlance:mine'))}><Pickaxe size={18} /><strong>MINE</strong><small>+2 ROCK · +1 GEM</small></button><button className="action-button" onClick={() => { setPipOpen(true); const text = 'Right here, Captain. Comms are open — ask me anything.'; setPipLines((lines) => [...lines, { from: 'pip', text }]); speakPip(text) }}><Radio size={18} /><strong>CALL</strong><small>OPEN PIP COMMS</small></button><button className="action-button ship-button" onClick={() => setMode('SHIP')}><Rocket size={18} /><strong>SHIP</strong><small>RETURN TO SHIP</small></button></div>
       </div>
+      {mineHint && <div className="mine-toast">{mineHint}</div>}
       <Stick side="left" input={flightInput.stickL} />
       <Stick side="right" input={flightInput.stickR} label="STICK · CAMERA" />
     </>}

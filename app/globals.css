@@ -183,3 +183,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid #65e8ef; outline-
    zones are huge invisible corner areas that were swallowing the
    JUMP/MINE/CALL/SHIP buttons — playtest 2026-11-29). */
 .surface-bottom { z-index: 5; }
+
+/* Mining feedback toast — the landmark paragraph is display:none in
+   landscape layouts, so harvest results get their own always-visible
+   readout above the action grid. */
+.mine-toast { position: absolute; left: 50%; transform: translateX(-50%); bottom: 196px; z-index: 6; padding: 8px 14px; border: 1px solid rgba(94,234,212,.5); background: rgba(4,18,20,.88); color: #b9ffe9; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10px; letter-spacing: .14em; white-space: nowrap; box-shadow: 0 4px 18px rgba(0,0,0,.4); }
+@media (orientation: landscape) { .mine-toast { bottom: 88px; } }
