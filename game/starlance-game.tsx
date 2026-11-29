@@ -205,7 +205,10 @@ export function StarlanceGame() {
     }
   }
 
-  const startFlight = () => setMode('FLIGHT')
+  // The initial launch plays the blastoff video first, then hands
+  // over to the flight / rings challenge (Will, 2026-11-29) — the
+  // LAUNCH mode already ends into FLIGHT when the video finishes.
+  const startFlight = () => setMode('LAUNCH')
   const goSurface = () => setMode('SURFACE')
   const blastoff = () => setMode('LAUNCH')
 
@@ -258,7 +261,7 @@ export function StarlanceGame() {
       </div>
       {fuel < 25 && <div className="fuel-warning"><span className="warning-dot" /> CRITICAL RESERVE — FIND A LANDING SITE</div>}
       <div className="flight-bottom">
-        {landable ? <button className="land-button" onClick={goSurface}><span>LAND</span><small>{currentPlanet} · SITE IN RANGE</small><ArrowDown size={22} /></button> : <div className="land-tracker"><span>APPROACHING {currentPlanet.toUpperCase()}</span><div className="land-track"><i style={{ width: `${Math.min(100, Math.max(2, (1 - distances[currentPlanet] / 2300) * 100))}%` }} /></div><small>{Math.ceil(distances[currentPlanet]).toLocaleString()} KM TO GO · LAND UNLOCKS AT 220 KM · RINGS CLOSE IT FASTER</small></div>}
+        {landable ? <button className="land-button" onClick={() => setMode('SHIP')}><span>LAND</span><small>{currentPlanet} · SITE IN RANGE</small><ArrowDown size={22} /></button> : <div className="land-tracker"><span>APPROACHING {currentPlanet.toUpperCase()}</span><div className="land-track"><i style={{ width: `${Math.min(100, Math.max(2, (1 - distances[currentPlanet] / 2300) * 100))}%` }} /></div><small>{Math.ceil(distances[currentPlanet]).toLocaleString()} KM TO GO · LAND UNLOCKS AT 220 KM · RINGS CLOSE IT FASTER</small></div>}
       </div>
       <Stick side="left" input={flightInput.stickL} />
       <Stick side="right" input={flightInput.stickR} />
