@@ -793,7 +793,14 @@ export function GameCanvas() {
       let strideAmp = 0
       let hopY = 0
       let hopV = 0
-      const onJump = () => { if (hopY <= 0) hopV = 6.5 }
+      // Jump feel (Will, 2026-11-29): a crouch before liftoff, a
+      // tucked pose in the air, a knee-bend absorb on landing — and
+      // gravity depends on the world: little Lyra bounces, heavy
+      // Orison thuds.
+      let jumpPhase: 'ground' | 'crouch' | 'air' | 'land' = 'ground'
+      let phaseT = 0
+      const GRAVITY: Record<PlanetName, number> = { 'Lyra Prime': 0.5, 'Kestrel Reach': 0.75, 'Vela Drift': 1, 'Orison': 1.3 }
+      const onJump = () => { if (jumpPhase === 'ground') { jumpPhase = 'crouch'; phaseT = 0 } }
       window.addEventListener('starlance:jump', onJump)
       cleanupFns.push(() => window.removeEventListener('starlance:jump', onJump))
       const camTarget = new THREE.Vector3()
@@ -869,11 +876,14 @@ export function GameCanvas() {
           }
           pilot.rotation.y = angleLerp(pilot.rotation.y, Math.atan2(mx, mz), 1 - Math.exp(-dt * 10))
         }
-        if (hopV !== 0 || hopY > 0) {
+        phaseT += dt
+        if (jumpPhase === 'crouch' && phaseT >= 0.12) { jumpPhase = 'air'; phaseT = 0; hopV = 6.5 }
+        if (jumpPhase === 'air') {
           hopY += hopV * dt
-          hopV -= 16 * dt
-          if (hopY <= 0) { hopY = 0; hopV = 0 }
+          hopV -= 16 * (GRAVITY[useGameStore.getState().currentPlanet] ?? 1) * dt
+          if (hopY <= 0) { hopY = 0; hopV = 0; jumpPhase = 'land'; phaseT = 0 }
         }
+        if (jumpPhase === 'land' && phaseT >= 0.24) jumpPhase = 'ground'
         const bob = moving ? Math.abs(Math.sin(t * 10)) * 0.06 : Math.abs(Math.sin(t * 0.9)) * 0.03
         pilot.position.y = groundHeight(pilot.position.x, pilot.position.z) + bob + hopY
         // Walk cycle on the procedural rig: legs swing from the hips,
@@ -882,7 +892,7 @@ export function GameCanvas() {
         // toy soldier). Amplitude eases in/out so stops don't snap.
         const rig = pilot.userData.rig as PilotRig | undefined
         if (rig) {
-          strideAmp += ((moving ? 1 : 0) - strideAmp) * (1 - Math.exp(-dt * 8))
+          strideAmp += ((moving && jumpPhase === 'ground' ? 1 : 0) - strideAmp) * (1 - Math.exp(-dt * 8))
           if (moving) walkPhase += dt * 9.2
           const a = strideAmp
           const ph = walkPhase
@@ -898,6 +908,28 @@ export function GameCanvas() {
           rig.shR.rotation.x = -Math.sin(ph) * 0.38 * a
           rig.elL.rotation.x = -0.04 - (0.18 + Math.max(0, -Math.sin(ph)) * 0.3) * a
           rig.elR.rotation.x = -0.04 - (0.18 + Math.max(0, Math.sin(ph)) * 0.3) * a
+          // Jump poses layered over the walk: the crouch and the
+          // landing fold the knees deep and dip the body; airborne
+          // tucks the legs on the way up, reaches on the way down.
+          const crouchAmt = jumpPhase === 'crouch'
+            ? Math.sin(Math.min(1, phaseT / 0.12) * Math.PI * 0.5)
+            : jumpPhase === 'land' ? Math.max(0, 1 - phaseT / 0.24) : 0
+          if (crouchAmt > 0) {
+            rig.kneeL.rotation.x += crouchAmt * 1.25
+            rig.kneeR.rotation.x += crouchAmt * 1.25
+            rig.hipL.rotation.x += crouchAmt * -0.7
+            rig.hipR.rotation.x += crouchAmt * -0.7
+            pilot.position.y -= crouchAmt * 0.16
+          }
+          if (jumpPhase === 'air') {
+            const rising = hopV > 0
+            rig.kneeL.rotation.x += rising ? 0.85 : 0.3
+            rig.kneeR.rotation.x += rising ? 0.72 : 0.26
+            rig.hipL.rotation.x += rising ? -0.45 : -0.15
+            rig.hipR.rotation.x += rising ? -0.4 : -0.12
+            rig.shL.rotation.x += -0.45
+            rig.shR.rotation.x += -0.45
+          }
         }
         for (const d of deposits) {
           d.mesh.rotation.y += dt * 0.6
