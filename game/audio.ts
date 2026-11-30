@@ -45,7 +45,7 @@ class GameAudio {
   }
 
   setMode(mode: string) {
-    const next: Ambience = mode === 'SHIP' || mode === 'TITLE' || mode === 'LAUNCH'
+    const next: Ambience = mode === 'SHIP' || mode === 'TITLE' || mode === 'LAUNCH' || mode === 'FLIGHT'
       ? 'ship'
       : mode === 'SURFACE' ? 'surface' : 'none'
     if (next === this.ambience) return

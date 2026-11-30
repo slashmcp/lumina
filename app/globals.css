@@ -196,3 +196,39 @@ button:focus-visible, input:focus-visible { outline: 2px solid #65e8ef; outline-
 
 /* Soundtrack mute toggle (ship + surface). */
 .audio-toggle { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 70px; z-index: 9; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(185,212,215,.25); background: rgba(9,14,19,.72); color: #bfeef2; cursor: pointer; }
+
+/* --- Pip as a bottom chat line + cabin stage (Will, 2026-11-29) --- */
+.pip-bar { position: absolute; z-index: 8; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 9px; padding: 7px 12px calc(7px + env(safe-area-inset-bottom)); border-top: 1px solid rgba(111,224,231,.25); background: rgba(6,10,14,.88); backdrop-filter: blur(10px); }
+.pip-bar-tag { display: flex; align-items: center; gap: 5px; color: #5bdfe5; font-size: 8px; letter-spacing: .14em; white-space: nowrap; }
+.pip-bar-tag i { width: 5px; height: 5px; border-radius: 50%; background: #6de6c8; }
+.pip-bar-line { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: #cfdbdc; font-size: 11px; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
+.pip-bar-compose { display: flex; gap: 6px; }
+.pip-bar-compose input { width: 92px; min-width: 0; height: 30px; padding: 0 9px; color: #eaf2f3; border: 1px solid rgba(190,215,218,.18); border-radius: 2px; background: #0c1318; font-size: 11px; }
+.pip-bar-compose input::placeholder { color: #718084; }
+.pip-bar-compose button { width: 30px; height: 30px; display: grid; place-items: center; color: #061012; background: #4ce2eb; border: 0; cursor: pointer; }
+.pip-bar-compose button:disabled { opacity: .45; }
+.mode-flight .flight-bottom { bottom: 78px; }
+.mode-surface .surface-bottom { bottom: 78px; }
+.mode-ship .ship-interior { bottom: 66px; }
+.mode-ship .flight-header, .mode-ship .ship-interior { z-index: 2; }
+
+/* Cabin stage: fixed 16:9 stage centered over the shell (same crop
+   math as object-fit: cover) so the dashboard mask holes stay glued
+   to the artwork's windows at any screen size. The scenery shows
+   through the cut windows and pans further than the stage — depth. */
+.ship-stage { position: absolute; z-index: 0; top: 50%; left: 50%; width: max(100%, 177.78svh); aspect-ratio: 16 / 9; min-height: 100%; transform: translate(-50%, -50%); overflow: hidden; pointer-events: none; background: #04070a; }
+.ship-scenery { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.15); will-change: transform; }
+.ship-dash { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Crect width='100' height='100' fill='white'/%3E%3Crect x='19.5' y='3.5' width='59' height='43' rx='4' fill='black'/%3E%3Crect x='0' y='11' width='10.5' height='45' rx='3' fill='black'/%3E%3Crect x='83.5' y='9' width='16.5' height='42' rx='3' fill='black'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Crect width='100' height='100' fill='white'/%3E%3Crect x='19.5' y='3.5' width='59' height='43' rx='4' fill='black'/%3E%3Crect x='0' y='11' width='10.5' height='45' rx='3' fill='black'/%3E%3Crect x='83.5' y='9' width='16.5' height='42' rx='3' fill='black'/%3E%3C/svg%3E"); -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+
+/* --- Desktop stage (Will, 2026-11-29): wide screens get a wide
+   stage instead of the phone column; mobile is untouched. --- */
+@media (min-width: 900px) and (min-height: 700px) {
+  .game-shell { max-width: 1180px; height: 100svh; }
+  .mode-ship .ship-interior { top: 128px; left: 40px; right: 40px; display: grid; grid-template-columns: 1.05fr .95fr; column-gap: 28px; align-content: start; }
+  .mode-ship .ship-interior .section-kicker, .mode-ship .ship-interior h2 { grid-column: 1 / -1; }
+  .mode-ship .ship-launch-row { grid-column: 1 / -1; }
+  .mode-flight .flight-status { max-width: 560px; }
+  .mode-surface .surface-status { max-width: 560px; }
+  .pip-bar { padding-left: 20px; padding-right: 20px; }
+  .pip-bar-compose input { width: 170px; }
+}

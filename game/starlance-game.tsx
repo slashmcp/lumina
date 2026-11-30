@@ -1,11 +1,20 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, CircleHelp, Compass, Fuel, Gauge, Gem, MessageCircle, Moon, Mountain, Package, Pickaxe, Radio, Rocket, Shield, Sparkles, Sun, Volume2, VolumeX, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, CircleHelp, Compass, Fuel, Gauge, Gem, MessageCircle, Moon, Mountain, Package, Pickaxe, Radio, Rocket, Shield, Sparkles, Sun, Volume2, VolumeX } from 'lucide-react'
 import { GameCanvas } from './game-canvas'
 import { PLANETS, useGameStore, type PlanetName } from './store'
 import { flightInput } from './input'
 import { gameAudio } from './audio'
+
+// The view through the cabin window, per planet (Will, 2026-11-29):
+// the dashboard stays the same, the world outside changes.
+const PLANET_VIEWS: Record<PlanetName, string> = {
+  'Lyra Prime': '/window-lyra.jpg',
+  'Kestrel Reach': '/window-kestrel.jpg',
+  'Vela Drift': '/window-vela.jpg',
+  'Orison': '/window-orison.jpg',
+}
 
 type PipLine = { from: 'pip' | 'pilot'; text: string }
 
@@ -109,7 +118,6 @@ export function StarlanceGame() {
   const distillFuel = useGameStore((state) => state.distillFuel)
   const forgeWeapon = useGameStore((state) => state.forgeWeapon)
   const restart = useGameStore((state) => state.restart)
-  const [pipOpen, setPipOpen] = useState(false)
   const [question, setQuestion] = useState('')
   const [pipLines, setPipLines] = useState<PipLine[]>([{ from: 'pip', text: 'Flight systems nominal. Where should we point this thing?' }])
   const [tiltOn, setTiltOn] = useState(false)
@@ -164,14 +172,75 @@ export function StarlanceGame() {
 
   const [mineHint, setMineHint] = useState('')
   const welcomedRef = useRef(false)
-  // Entering the ship: Pip greets the captain out loud and the chat
-  // opens on its own (Will, 2026-11-29).
+  const greetedOnceRef = useRef(false)
+  const shipStageRef = useRef<HTMLDivElement | null>(null)
+  const shipSceneryRef = useRef<HTMLImageElement | null>(null)
+  // Look-around in the cabin (Will, 2026-11-29): the same drag /
+  // pointer look the surface uses, applied to the cabin — the whole
+  // stage drifts a little, the world outside the window drifts more,
+  // so the window has real depth. Mouse move parallaxes; a drag on
+  // the backdrop grabs the view.
   useEffect(() => {
+    if (mode !== 'SHIP') return
+    const pan = { x: 0, y: 0, tx: 0, ty: 0 }
+    let dragging = false
+    let lastX = 0
+    let lastY = 0
+    const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v))
+    const onMove = (event: PointerEvent) => {
+      if (dragging) {
+        pan.tx = clamp(pan.tx + (event.clientX - lastX) * 0.45, 26)
+        pan.ty = clamp(pan.ty + (event.clientY - lastY) * 0.45, 16)
+        lastX = event.clientX
+        lastY = event.clientY
+      } else if (event.pointerType === 'mouse') {
+        pan.tx = clamp((event.clientX / window.innerWidth - 0.5) * -22, 26)
+        pan.ty = clamp((event.clientY / window.innerHeight - 0.5) * -13, 16)
+      }
+    }
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement
+      if (target.closest('button, input, form, .ship-interior')) return
+      dragging = true
+      lastX = event.clientX
+      lastY = event.clientY
+    }
+    const onUp = () => { dragging = false }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerdown', onDown)
+    window.addEventListener('pointerup', onUp)
+    let raf = 0
+    const step = () => {
+      pan.x += (pan.tx - pan.x) * 0.07
+      pan.y += (pan.ty - pan.y) * 0.07
+      const stage = shipStageRef.current
+      const scenery = shipSceneryRef.current
+      if (stage) stage.style.transform = `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px))`
+      if (scenery) scenery.style.transform = `scale(1.15) translate(${pan.x * -1.6}px, ${pan.y * -1.6}px)`
+      raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('pointerup', onUp)
+      cancelAnimationFrame(raf)
+    }
+  }, [mode])
+  // Entering the ship: Pip greets the captain out loud (Will,
+  // 2026-11-29). The first cabin entry of a run — straight after
+  // blastoff — is "Welcome aboard"; only a return (e.g. back from
+  // the surface) earns "Welcome back" (Will, 2026-11-29).
+  useEffect(() => {
+    if (mode === 'TITLE') greetedOnceRef.current = false
     if (mode === 'SHIP' && !welcomedRef.current) {
       welcomedRef.current = true
-      const text = 'Welcome back aboard, Captain. Console is green — cargo, fuel and shield are on the board.'
+      const first = !greetedOnceRef.current
+      greetedOnceRef.current = true
+      const text = first
+        ? 'Welcome aboard, Captain. Console is green — cargo, fuel and shield are on the board.'
+        : 'Welcome back aboard, Captain. Console is green — cargo, fuel and shield are on the board.'
       setPipLines((lines) => [...lines, { from: 'pip', text }])
-      setPipOpen(true)
       speakPip(text)
     }
     if (mode !== 'SHIP') welcomedRef.current = false
@@ -259,7 +328,7 @@ export function StarlanceGame() {
       <header className="flight-header">
         <div className="brand-chip"><span className="brand-mark">S</span><div><strong>STARLANCE</strong><small>FLIGHT DECK <i /> LIVE</small></div></div>
         <button className={`tilt-toggle ${tiltOn ? 'on' : ''}`} onClick={toggleTilt} aria-pressed={tiltOn}><Compass size={14} /><span>TILT</span><strong>{tiltOn ? 'ON' : 'OFF'}</strong></button>
-        <button className="icon-button help-button" aria-label="Mission briefing" onClick={() => setPipOpen(true)}><CircleHelp size={19} /></button>
+        <button className="icon-button help-button" aria-label="Mission briefing" onClick={() => document.querySelector<HTMLInputElement>('.pip-bar input')?.focus()}><CircleHelp size={19} /></button>
       </header>
       <div className="flight-status">
         <div className="status-card fuel-card"><div className="status-top"><span><Fuel size={14} /> FUEL RESERVE</span><strong className={fuel < 25 ? 'critical' : ''}>{Math.ceil(fuel)}<small>%</small></strong></div><div className="gauge-track"><i className={fuel < 25 ? 'critical-fill' : ''} style={{ width: `${fuel}%` }} /></div><small className="gauge-foot">{fuel < 25 ? 'LOW RESERVE · LAND IMMEDIATELY' : 'EST. RANGE 2,480 KM'}</small></div>
@@ -286,7 +355,7 @@ export function StarlanceGame() {
       <div className="surface-status"><Metric label="FUEL" value={Math.ceil(fuel)} unit="%" icon={Fuel} /><Metric label="SHIELD" value={shield} unit="%" icon={Shield} /><Metric label="ROCK" value={rock} icon={Mountain} /><Metric label="CRYSTAL" value={crystal} icon={Gem} /></div>
       <div className="surface-landmark"><span className="eyebrow"><span /> UNKNOWN TERRAIN</span><h2>THE GLASS<br />CANYON</h2><p>{mineHint || (mined ? 'Fresh deposits exposed. Pip is scanning for more.' : 'A mineral seam glows beneath the fractured ice.')}</p><span className="scan-line" /></div>
       <div className="surface-bottom">
-        <div className="action-grid"><button className="action-button" onClick={() => { jump(); setMined(false); window.dispatchEvent(new CustomEvent('starlance:jump')) }}><ArrowUp size={18} /><strong>JUMP</strong><small>BOOST · 3 FUEL</small></button><button className="action-button mine-button" onClick={() => window.dispatchEvent(new CustomEvent('starlance:mine'))}><Pickaxe size={18} /><strong>MINE</strong><small>LASER EXTRACTION</small></button><button className="action-button" onClick={() => { setPipOpen(true); const text = 'Right here, Captain. Comms are open — ask me anything.'; setPipLines((lines) => [...lines, { from: 'pip', text }]); speakPip(text) }}><Radio size={18} /><strong>CALL</strong><small>OPEN PIP COMMS</small></button><button className="action-button ship-button" onClick={() => setMode('SHIP')}><Rocket size={18} /><strong>SHIP</strong><small>RETURN TO SHIP</small></button></div>
+        <div className="action-grid"><button className="action-button" onClick={() => { jump(); setMined(false); window.dispatchEvent(new CustomEvent('starlance:jump')) }}><ArrowUp size={18} /><strong>JUMP</strong><small>BOOST · 3 FUEL</small></button><button className="action-button mine-button" onClick={() => window.dispatchEvent(new CustomEvent('starlance:mine'))}><Pickaxe size={18} /><strong>MINE</strong><small>LASER EXTRACTION</small></button><button className="action-button" onClick={() => { const text = 'Right here, Captain. Comms are open — ask me anything.'; setPipLines((lines) => [...lines, { from: 'pip', text }]); speakPip(text) }}><Radio size={18} /><strong>CALL</strong><small>OPEN PIP COMMS</small></button><button className="action-button ship-button" onClick={() => setMode('SHIP')}><Rocket size={18} /><strong>SHIP</strong><small>RETURN TO SHIP</small></button></div>
       </div>
       {mineHint && <div className="mine-toast">{mineHint}</div>}
       <Stick side="left" input={flightInput.stickL} />
@@ -297,7 +366,10 @@ export function StarlanceGame() {
 
     {mode === 'SHIP' && <>
       <header className="flight-header ship-header"><div className="brand-chip"><span className="brand-mark">S</span><div><strong>THE WAYFARER</strong><small>SHIP SYSTEMS <i /> ONLINE</small></div></div></header>
-      <video className="ship-backdrop" src="/interior-cockpit.mp4" poster="/interior-cockpit.png" autoPlay loop muted playsInline />
+      <div className="ship-stage" ref={shipStageRef} aria-hidden="true">
+        <img className="ship-scenery" ref={shipSceneryRef} src={PLANET_VIEWS[currentPlanet]} alt="" />
+        <img className="ship-dash" src="/cabin-dashboard.jpg" alt="" />
+      </div>
       <video src="/blastoff.mp4" preload="auto" muted playsInline style={{ display: 'none' }} aria-hidden="true" />
       <section className="ship-interior"><div className="section-kicker"><span /> CARGO & SYSTEMS</div><h2>Ship status</h2>
         <div className="console-readout">
@@ -316,12 +388,18 @@ export function StarlanceGame() {
           <button className="blastoff-button-red" onClick={blastoff}><span>BLASTOFF</span><Rocket size={15} /><small>RETURN TO ORBIT</small></button>
         </div>
       </section>
-      <button className="pip-float ship-pip" onClick={() => setPipOpen(true)} aria-label="Open chat with Pip"><span className="pip-face"><i /><i /></span><span>PIP</span><span className="pip-online" /></button>
     </>}
 
-    {mode === 'STRANDED' && <section className="stranded-screen"><div className="stranded-stars" /><div className="distress-mark"><Radio size={26} /></div><span className="eyebrow"><span /> SIGNAL LOST</span><h1>STRANDED</h1><p>Fuel reserves depleted.<br />The stars go quiet around you.</p><div className="distress-data"><span>LAST KNOWN SECTOR<strong>OUTER REACH · 07</strong></span><span>SHIP STATUS<strong>POWER OFFLINE</strong></span></div><button className="primary-button" onClick={() => { restart(); setPipOpen(false) }}><span>Restart mission</span><Rocket size={18} /></button><small className="distress-footer">A NEW FLIGHT LOG WILL BEGIN</small></section>}
+    {mode === 'STRANDED' && <section className="stranded-screen"><div className="stranded-stars" /><div className="distress-mark"><Radio size={26} /></div><span className="eyebrow"><span /> SIGNAL LOST</span><h1>STRANDED</h1><p>Fuel reserves depleted.<br />The stars go quiet around you.</p><div className="distress-data"><span>LAST KNOWN SECTOR<strong>OUTER REACH · 07</strong></span><span>SHIP STATUS<strong>POWER OFFLINE</strong></span></div><button className="primary-button" onClick={() => restart()}><span>Restart mission</span><Rocket size={18} /></button><small className="distress-footer">A NEW FLIGHT LOG WILL BEGIN</small></section>}
 
-    {pipOpen && <div className="pip-backdrop" onClick={() => setPipOpen(false)}><section className="pip-panel" onClick={(event) => event.stopPropagation()} aria-label="Pip ship AI chat" role="dialog" aria-modal="true"><div className="pip-handle" /><header className="pip-header"><div className="pip-avatar"><span className="pip-face"><i /><i /></span></div><div><strong>PIP <span>SHIP AI</span></strong><small><i /> ONLINE · WAYFARER SYSTEMS</small></div><button className="icon-button" aria-label="Close Pip chat" onClick={() => setPipOpen(false)}><X size={18} /></button></header><div className="pip-intro"><span>MISSION ASSISTANT</span><p>Navigation, mining intel, or a little encouragement. I&apos;m here.</p></div><div className="pip-messages" aria-live="polite">{pipLines.map((line, index) => <div key={`${line.from}-${index}`} className={`chat-line ${line.from}`}><span>{line.from === 'pip' ? 'PIP' : 'YOU'}</span><p>{line.text}</p></div>)}</div><form className="pip-compose" onSubmit={(event) => { event.preventDefault(); void sendMessage() }}><input aria-label="Message Pip" placeholder="Ask Pip anything…" value={question} onChange={(event) => setQuestion(event.target.value)} /><button type="submit" aria-label="Send message" disabled={!question.trim()}><ArrowRight size={18} /></button></form></section></div>}
+    {(mode === 'FLIGHT' || mode === 'SURFACE' || mode === 'SHIP') && <div className="pip-bar" aria-label="Pip ship AI chat line">
+      <span className="pip-bar-tag"><i /> PIP</span>
+      <p className="pip-bar-line" aria-live="polite">{pipLines.length > 0 ? (pipLines[pipLines.length - 1].from === 'pilot' ? `You: ${pipLines[pipLines.length - 1].text}` : pipLines[pipLines.length - 1].text) : ''}</p>
+      <form className="pip-bar-compose" onSubmit={(event) => { event.preventDefault(); void sendMessage() }}>
+        <input aria-label="Message Pip" placeholder="Ask Pip…" value={question} onChange={(event) => setQuestion(event.target.value)} />
+        <button type="submit" aria-label="Send message" disabled={!question.trim()}><ArrowRight size={15} /></button>
+      </form>
+    </div>}
     {(mode === 'SHIP' || mode === 'SURFACE') && <button className="audio-toggle" onClick={toggleMute} aria-label={muted ? 'Unmute sound' : 'Mute sound'}>{muted ? <VolumeX size={17} /> : <Volume2 size={17} />}</button>}
   </main>
 }
