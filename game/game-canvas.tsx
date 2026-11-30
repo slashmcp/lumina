@@ -115,6 +115,44 @@ function makePlanetTexture(name: PlanetName): THREE.CanvasTexture {
   return tex
 }
 
+// Shaped flap planform (Will, 2026-11-30 — "the fins are square"):
+// a swept trapezoid in the spirit of Ship 42's flaps — full chord at
+// the root, shorter chord at the tip, the top edge swept down harder
+// than the bottom — extruded with a small bevel so the edge catches
+// light instead of reading as a flat card. Local frame: x = span
+// (0 at the root, span at the tip), y = vertical, z = thickness,
+// centered.
+function flapGeometry(span: number, rootHalf: number, tipTop: number, tipBottom: number, thickness: number): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape()
+  shape.moveTo(0, -rootHalf)
+  shape.lineTo(0, rootHalf)
+  shape.lineTo(span, tipTop)
+  shape.lineTo(span, tipBottom)
+  shape.closePath()
+  const bevel = Math.min(0.02, thickness * 0.22)
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.01, thickness - bevel * 2),
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel * 0.8,
+    bevelSegments: 1,
+  })
+  geo.translate(0, 0, -thickness / 2 + bevel)
+  return geo
+}
+
+// The windward tile skin for a flight-ship flap: the same planform,
+// shrunk slightly, as a flat face.
+function flapFaceGeometry(span: number, rootHalf: number, tipTop: number, tipBottom: number): THREE.ShapeGeometry {
+  const shape = new THREE.Shape()
+  shape.moveTo(0.015, -rootHalf * 0.9)
+  shape.lineTo(0.015, rootHalf * 0.9)
+  shape.lineTo(span * 0.94, tipTop * 0.9)
+  shape.lineTo(span * 0.94, tipBottom * 0.9)
+  shape.closePath()
+  return new THREE.ShapeGeometry(shape)
+}
+
 function buildShip(flame: boolean): { group: THREE.Group; flame: THREE.Mesh | null } {
   const group = new THREE.Group()
   // Hull paneling (Will, 2026-11-29 upgrade): seams and rivets in a
@@ -191,24 +229,30 @@ function buildShip(flame: boolean): { group: THREE.Group; flame: THREE.Mesh | nu
 
   // Flaps in one plane, like the real ship: small forward flaps up
   // by the nose, big aft flaps at the skirt, slightly deflected.
+  // Ship 42 pass (Will, 2026-11-30): swept trapezoids, not boxes —
+  // root at the hull line, tip chord ~60% of the root, top edge
+  // swept down. The -1 side mirrors the same geometry.
   for (const s of [-1, 1]) {
-    const fwd = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.55, 0.06), darkMetal)
-    fwd.position.set(s * 0.82, 2.3, 0)
+    const fwd = new THREE.Mesh(flapGeometry(0.62, 0.275, 0.13, -0.16, 0.06), darkMetal)
+    fwd.position.set(s * 0.51, 2.3, 0)
+    fwd.scale.x = s
     fwd.rotation.z = -s * 0.12
     // The flaps are tiled on their windward faces too (real ship).
-    const fwdTiles = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.51, 0.014), tileMat)
-    fwdTiles.position.z = 0.038
+    const fwdTiles = new THREE.Mesh(flapFaceGeometry(0.62, 0.275, 0.13, -0.16), tileMat)
+    fwdTiles.position.z = 0.037
     fwd.add(fwdTiles)
     group.add(fwd)
-    const aft = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.0, 0.07), darkMetal)
-    aft.position.set(s * 0.92, -1.5, 0)
+    const aft = new THREE.Mesh(flapGeometry(0.85, 0.5, 0.3, -0.26, 0.07), darkMetal)
+    aft.position.set(s * 0.5, -1.5, 0)
+    aft.scale.x = s
     aft.rotation.z = -s * 0.16
     aft.rotation.x = 0.1
-    const aftTiles = new THREE.Mesh(new THREE.BoxGeometry(0.81, 0.96, 0.014), tileMat)
-    aftTiles.position.z = 0.048
+    const aftTiles = new THREE.Mesh(flapFaceGeometry(0.85, 0.5, 0.3, -0.26), tileMat)
+    aftTiles.position.z = 0.042
     aft.add(aftTiles)
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.87, 0.2, 0.075), accentMat)
-    stripe.position.y = -0.32
+    // Livery band across the lower flap, sized to the taper there.
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.18, 0.078), accentMat)
+    stripe.position.set(0.31, -0.32, 0)
     aft.add(stripe)
     group.add(aft)
   }
@@ -411,17 +455,32 @@ function buildStarship(): THREE.Group {
   const skirt = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.14, R + 0.2, 1.6, 28), darkSteel)
   skirt.position.y = baseY + 0.5
   g.add(skirt)
+  // Ship 42 pass (Will, 2026-11-30): the landed flaps were square
+  // slabs — now the same swept trapezoids as the flight ship, big
+  // aft fins at the skirt and smaller forward fins up the hull.
+  // Each flap keeps the old group's transform; inside it the
+  // extruded planform is turned so its span runs radially outward.
   for (const a of [Math.PI / 2, Math.PI * 1.5]) {
-    const aft = new THREE.Mesh(new THREE.BoxGeometry(0.16, 5.4, 3.1), darkSteel)
-    aft.position.set(Math.sin(a) * (R + 1.05), baseY + 2.1, Math.cos(a) * (R + 1.05))
-    aft.rotation.y = a
-    aft.rotation.z = -Math.sin(a) * 0.1
-    g.add(aft)
-    const fwd = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.2, 2.0), darkSteel)
-    fwd.position.set(Math.sin(a) * (R + 0.55), baseY + bodyH - 2.4, Math.cos(a) * (R + 0.55))
-    fwd.rotation.y = a
-    fwd.rotation.z = -Math.sin(a) * 0.1
-    g.add(fwd)
+    const aftG = new THREE.Group()
+    aftG.position.set(Math.sin(a) * (R + 1.05), baseY + 2.1, Math.cos(a) * (R + 1.05))
+    aftG.rotation.y = a
+    aftG.rotation.z = -Math.sin(a) * 0.1
+    const aftGeo = flapGeometry(3.1, 2.7, 1.2, -1.9, 0.16)
+    aftGeo.translate(-1.55, 0, 0)
+    const aft = new THREE.Mesh(aftGeo, darkSteel)
+    aft.rotation.y = -Math.PI / 2
+    aftG.add(aft)
+    g.add(aftG)
+    const fwdG = new THREE.Group()
+    fwdG.position.set(Math.sin(a) * (R + 0.55), baseY + bodyH - 2.4, Math.cos(a) * (R + 0.55))
+    fwdG.rotation.y = a
+    fwdG.rotation.z = -Math.sin(a) * 0.1
+    const fwdGeo = flapGeometry(2.0, 1.6, 0.75, -1.05, 0.16)
+    fwdGeo.translate(-1.0, 0, 0)
+    const fwd = new THREE.Mesh(fwdGeo, darkSteel)
+    fwd.rotation.y = -Math.PI / 2
+    fwdG.add(fwd)
+    g.add(fwdG)
   }
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + Math.PI / 2
@@ -878,6 +937,10 @@ export function GameCanvas() {
         }
       }
 
+      // Ground laser reach (Will, 2026-11-30): 5.5 m was too
+      // stingy — at 10 m the pilot can work a patch of deposits
+      // without repositioning for every rock.
+      const MINE_RANGE = 10
       let mineDisposed = false
       const onMine = () => {
         let best: Deposit | null = null
@@ -886,7 +949,7 @@ export function GameCanvas() {
           const dist = Math.hypot(d.mesh.position.x - pilot.position.x, d.mesh.position.z - pilot.position.z)
           if (dist < bestD) { bestD = dist; best = d }
         }
-        if (best && bestD <= 5.5) {
+        if (best && bestD <= MINE_RANGE) {
           const kind = best.kind
           const target = best
           deposits.splice(deposits.indexOf(best), 1)
