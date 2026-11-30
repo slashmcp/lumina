@@ -7,16 +7,15 @@ import { PLANETS, useGameStore, type PlanetName } from './store'
 import { flightInput } from './input'
 import { gameAudio } from './audio'
 
-// The view through the cabin window, per planet (Will, 2026-11-29):
-// the dashboard stays the same, the world outside changes. You are
-// on the ground when you are in the cabin, so the window shows the
-// planet's surface region — the same vista that backs the surface
-// HUD. (The orbital views, /window-*.jpg, are kept for later use.)
+// The cabin, per planet (Will, 2026-11-29): four full cabin images
+// with identical panels — only the view through the windows changes,
+// and it matches the region you walk on EVA (the /surface-*.jpg
+// vistas that back the surface HUD).
 const PLANET_VIEWS: Record<PlanetName, string> = {
-  'Lyra Prime': '/surface-lyra.jpg',
-  'Kestrel Reach': '/surface-kestrel.jpg',
-  'Vela Drift': '/surface-vela.jpg',
-  'Orison': '/surface-orison.jpg',
+  'Lyra Prime': '/cabin-lyra.jpg',
+  'Kestrel Reach': '/cabin-kestrel.jpg',
+  'Vela Drift': '/cabin-vela.jpg',
+  'Orison': '/cabin-orison.jpg',
 }
 
 type PipLine = { from: 'pip' | 'pilot'; text: string }
@@ -177,7 +176,6 @@ export function StarlanceGame() {
   const welcomedRef = useRef(false)
   const greetedOnceRef = useRef(false)
   const shipStageRef = useRef<HTMLDivElement | null>(null)
-  const shipSceneryRef = useRef<HTMLImageElement | null>(null)
   // Look-around in the cabin (Will, 2026-11-29): the same drag /
   // pointer look the surface uses, applied to the cabin — the whole
   // stage drifts a little, the world outside the window drifts more,
@@ -217,9 +215,7 @@ export function StarlanceGame() {
       pan.x += (pan.tx - pan.x) * 0.07
       pan.y += (pan.ty - pan.y) * 0.07
       const stage = shipStageRef.current
-      const scenery = shipSceneryRef.current
       if (stage) stage.style.transform = `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px))`
-      if (scenery) scenery.style.transform = `scale(1.15) translate(${pan.x * -1.6}px, ${pan.y * -1.6}px)`
       raf = requestAnimationFrame(step)
     }
     raf = requestAnimationFrame(step)
@@ -370,8 +366,7 @@ export function StarlanceGame() {
     {mode === 'SHIP' && <>
       <header className="flight-header ship-header"><div className="brand-chip"><span className="brand-mark">S</span><div><strong>THE WAYFARER</strong><small>SHIP SYSTEMS <i /> ONLINE</small></div></div></header>
       <div className="ship-stage" ref={shipStageRef} aria-hidden="true">
-        <img className="ship-scenery" ref={shipSceneryRef} src={PLANET_VIEWS[currentPlanet]} alt="" />
-        <img className="ship-dash" src="/cabin-dashboard.jpg" alt="" />
+        <img className="ship-dash" src={PLANET_VIEWS[currentPlanet]} alt="" />
       </div>
       <video src="/blastoff.mp4" preload="auto" muted playsInline style={{ display: 'none' }} aria-hidden="true" />
       <section className="ship-interior"><div className="section-kicker"><span /> CARGO & SYSTEMS</div><h2>Ship status</h2>
