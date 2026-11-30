@@ -234,6 +234,18 @@ export function StarlanceGame() {
   // 'ask' offers the enable button, 'blocked' explains the un-block.
   const [micPrompt, setMicPrompt] = useState<null | 'ask' | 'blocked' | 'chrome' | 'nopopup'>(null)
   const micDismissedRef = useRef(false)
+  // Failure diagnostics shown inside the mic popup (per the bug
+  // report's split-the-causes test): how fast the refusal came,
+  // the permission state after it, and whether the page's own
+  // Permissions-Policy allows the mic at all.
+  const [micDiag, setMicDiag] = useState('')
+  const [linkCopied, setLinkCopied] = useState(false)
+  const copyGameLink = () => {
+    try {
+      void navigator.clipboard?.writeText('https://lumina-swart-six.vercel.app')
+      setLinkCopied(true)
+    } catch { /* clipboard unavailable */ }
+  }
   const [tiltOn, setTiltOn] = useState(false)
   // Title slideshow (Will, 2026-11-29): the inspiration photos, not a
   // single cover image — key art, the Starship reference, the pilot,
@@ -480,6 +492,7 @@ export function StarlanceGame() {
     // This call is what summons the browser's own permission popup
     // (Will, 2026-11-30) — when the browser has one to give.
     if (!navigator.mediaDevices?.getUserMedia) { setMicPrompt('chrome'); return }
+    const t0 = performance.now()
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       stream.getTracks().forEach((t) => t.stop())
@@ -498,6 +511,8 @@ export function StarlanceGame() {
       if (name !== 'NotAllowedError') { setMicPrompt('chrome'); return }
       let state = ''
       try { state = (await navigator.permissions.query({ name: 'microphone' as PermissionName })).state } catch { /* ignore */ }
+      const policy = (document as Document & { featurePolicy?: { allowsFeature: (f: string) => boolean } }).featurePolicy?.allowsFeature('microphone')
+      setMicDiag(`${name} in ${Math.round(performance.now() - t0)} ms · permission ${state || '?'} · policy allows mic: ${policy === undefined ? '?' : String(policy)} · ${navigator.userAgent.slice(0, 90)}`)
       setMicPrompt(state === 'denied' ? 'blocked' : 'nopopup')
     }
   }
@@ -713,6 +728,8 @@ export function StarlanceGame() {
             <button className="mic-popup-skip" onClick={() => { micDismissedRef.current = true; setMicPrompt(null) }}>Keep typing instead</button>
           </div>
         </>}
+        {micDiag && <p className="mic-popup-diag">{micDiag}</p>}
+        {(micPrompt === 'nopopup' || micPrompt === 'chrome') && <button className="mic-popup-skip" onClick={copyGameLink}>{linkCopied ? 'Link copied — paste it into Chrome' : 'Copy link instead'}</button>}
       </div>
     </div>}
     {(mode === 'SHIP' || mode === 'SURFACE') && <button className="audio-toggle" onClick={toggleMute} aria-label={muted ? 'Unmute sound' : 'Mute sound'}>{muted ? <VolumeX size={17} /> : <Volume2 size={17} />}</button>}
