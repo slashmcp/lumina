@@ -18,6 +18,8 @@ type GameState = {
   rings: number
   currentPlanet: PlanetName
   distances: Record<PlanetName, number>
+  thawDeployed: boolean
+  setThawDeployed: (deployed: boolean) => void
   setMode: (mode: GameMode) => void
   setFuel: (fuel: number) => void
   setDistances: (distances: Record<PlanetName, number>) => void
@@ -52,6 +54,8 @@ export const useGameStore = create<GameState>((set, get) => ({
   rings: 0,
   currentPlanet: 'Lyra Prime',
   distances: { ...initialDistances },
+  thawDeployed: false,
+  setThawDeployed: (thawDeployed) => set({ thawDeployed }),
   setMode: (mode) => set({ mode }),
   setFuel: (fuel) => set({ fuel: Math.max(0, Math.min(100, fuel)) }),
   setDistances: (distances) => set({ distances }),
@@ -78,5 +82,6 @@ export const useGameStore = create<GameState>((set, get) => ({
   restart: () => set({
     mode: 'TITLE', fuel: 78, shield: 92, rock: 12, crystal: 4, bombs: 2,
     holdValue: 2480, rings: 0, currentPlanet: 'Lyra Prime', distances: { ...initialDistances },
+    thawDeployed: false,
   }),
 }))

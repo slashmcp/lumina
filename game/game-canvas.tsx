@@ -743,12 +743,16 @@ export function GameCanvas() {
         scene.add(sorn)
       }, undefined, () => {})
 
-      // The harvester drone at work over the ice: laser down, hose down,
-      // melt pool glowing. It is always out here, doing the mining.
+      // Thaw, the tethered melt drone (named by Will, 2026-11-30):
+      // laser down, hose down, melt pool glowing. She lives in the
+      // bay until the Captain deploys her (cab button or voice) —
+      // the deploy video plays, then she appears here at work. The
+      // tick below reads thawDeployed from the store every frame.
       const droneBase = new THREE.Vector3(6.5, groundHeight(6.5, -7.5) + 3.1, -7.5)
       const { group: drone, blades: droneBlades } = buildDrone()
       drone.position.copy(droneBase)
       drone.rotation.y = -0.4
+      drone.visible = false
       scene.add(drone)
       const beamMat = new THREE.MeshBasicMaterial({ color: 0xcfefff, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false })
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 3.0, 8, 1, true), beamMat)
@@ -769,6 +773,7 @@ export function GameCanvas() {
       const pool = new THREE.Mesh(new THREE.CircleGeometry(1.25, 24), poolMat)
       pool.rotation.x = -Math.PI / 2
       pool.position.set(droneBase.x, groundHeight(droneBase.x, droneBase.z) + 0.04, droneBase.z + 0.3)
+      pool.visible = false
       scene.add(pool)
 
       // Walking: the left stick moves the pilot across the terrain and the
@@ -962,6 +967,9 @@ export function GameCanvas() {
             sorn.rotation.y = angleLerp(sorn.rotation.y, Math.atan2(sdx, sdz), 1 - Math.exp(-dt * 3))
           }
         }
+        const thawOut = useGameStore.getState().thawDeployed
+        drone.visible = thawOut
+        pool.visible = thawOut
         drone.position.y = droneBase.y + Math.sin(t * 1.25) * 0.12
         drone.rotation.y = -0.4 + Math.sin(t * 0.23) * 0.15
         droneBlades.forEach((b) => { b.rotation.y += dt * 28 })

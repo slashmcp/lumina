@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, CircleHelp, Compass, Fuel, Gauge, Gem, MessageCircle, Mic, Moon, Mountain, Package, Pickaxe, Radio, Rocket, Shield, Sparkles, Sun, Volume2, VolumeX } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, CircleHelp, Compass, Flame, Fuel, Gauge, Gem, MessageCircle, Mic, Moon, Mountain, Package, Pickaxe, Radio, Rocket, Shield, Sparkles, Sun, Volume2, VolumeX } from 'lucide-react'
 import { GameCanvas } from './game-canvas'
 import { PLANETS, useGameStore, type PlanetName } from './store'
 import { flightInput, surfaceState } from './input'
@@ -220,6 +220,9 @@ export function StarlanceGame() {
   const jump = useGameStore((state) => state.jump)
   const distillFuel = useGameStore((state) => state.distillFuel)
   const forgeWeapon = useGameStore((state) => state.forgeWeapon)
+  const thawDeployed = useGameStore((state) => state.thawDeployed)
+  const setThawDeployed = useGameStore((state) => state.setThawDeployed)
+  const [thawVideo, setThawVideo] = useState(false)
   const restart = useGameStore((state) => state.restart)
   const [question, setQuestion] = useState('')
   const [pipLines, setPipLines] = useState<PipLine[]>([{ from: 'pip', text: 'Flight systems nominal. Where should we point this thing?' }])
@@ -434,11 +437,118 @@ export function StarlanceGame() {
   }, [addYield])
 
   const setSteering = (value: number) => window.dispatchEvent(new CustomEvent('starlance:steer', { detail: value }))
+
+  const pipSay = (text: string) => {
+    setPipLines((lines) => [...lines, { from: 'pip', text }])
+    speakPip(text)
+  }
+
+  // Thaw, the tethered melt drone (Will, 2026-11-30): deploy plays
+  // his deployment video, then she appears over the ice in the 3D
+  // scene; recall stows her again. Works from the cab, the surface,
+  // a button, or a spoken order.
+  const deployThaw = () => {
+    const st = useGameStore.getState()
+    if (st.thawDeployed) { pipSay('Thaw is already out there, Captain — tether holding, beam hot.'); return }
+    if (st.mode !== 'SHIP' && st.mode !== 'SURFACE') { pipSay('Thaw deploys on the ground, Captain — land us first.'); return }
+    setThawVideo(true)
+  }
+  const finishDeploy = () => {
+    setThawVideo(false)
+    setThawDeployed(true)
+    pipSay('Thaw is away, Captain. Tether paying out, beam hot — she will hold over the ice and melt.')
+  }
+  const recallThaw = () => {
+    const st = useGameStore.getState()
+    if (!st.thawDeployed) { pipSay('Thaw is already in her bay, Captain.'); return }
+    setThawDeployed(false)
+    pipSay('Thaw is back in her bay, Captain. Tether reeled in, nozzle cooling.')
+  }
+
+  // Voice commands (Will, 2026-11-30): every button is also a
+  // spoken order to Pip — hold comm and say "deploy Thaw",
+  // "blastoff", "land", "mine" and she works the console like you
+  // tapped it. Short orders only (six words max) so ordinary
+  // conversation with Pip never fires a switch by accident.
+  const runVoiceCommand = (raw: string): boolean => {
+    const t = raw.toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim()
+    if (!t || t.split(' ').length > 6) return false
+    const st = useGameStore.getState()
+    const m = st.mode
+    if (/\bthaw\b/.test(t) && /\b(recall|stow|dock|back|return|home|in)\b/.test(t)) { recallThaw(); return true }
+    if (/\bthaw\b/.test(t)) { deployThaw(); return true }
+    if (/\b(blast ?off|take ?off|lift ?off|launch|orbit)\b/.test(t)) {
+      if (m === 'SHIP') { pipSay('Blastoff, Captain. Hold on to something.'); blastoff() }
+      else if (m === 'SURFACE') pipSay('We blast off from the cabin, Captain — come back aboard first.')
+      else pipSay('Already flying, Captain.')
+      return true
+    }
+    if (/\b(land|touch ?down)\b/.test(t) || /\bset (us|her) down\b/.test(t)) {
+      if (m === 'FLIGHT') {
+        if (st.distances[st.currentPlanet] <= 220) { pipSay(`Landing on ${st.currentPlanet}, Captain. Gear down.`); st.setMode('SHIP') }
+        else pipSay(`Too far out to land, Captain — she unlocks at 220 km and we are at ${Math.ceil(st.distances[st.currentPlanet])}.`)
+      } else pipSay('Nothing to land, Captain — we are not flying.')
+      return true
+    }
+    if (/\b(exit|outside|step out|go out|eva)\b/.test(t)) {
+      if (m === 'SHIP') { pipSay('Stepping out, Captain. Mind the ice.'); goSurface() }
+      else if (m === 'SURFACE') pipSay('Already outside, Captain.')
+      else pipSay('No stepping out mid-flight, Captain.')
+      return true
+    }
+    if (t === 'ship' || (/\bship\b/.test(t) && /\b(return|back|go|board|inside|aboard)\b/.test(t))) {
+      if (m === 'SURFACE') { pipSay('Back aboard, Captain.'); st.setMode('SHIP') }
+      else if (m === 'SHIP') pipSay('Already aboard, Captain.')
+      else pipSay('We are flying, Captain — land first.')
+      return true
+    }
+    if (/\b(mine|mining|dig|drill|extract)\b/.test(t)) {
+      if (m === 'SURFACE') window.dispatchEvent(new CustomEvent('starlance:mine'))
+      else pipSay('Nothing to mine from in here, Captain — that is surface work.')
+      return true
+    }
+    if (/\b(jump|hop)\b/.test(t)) {
+      if (m === 'SURFACE') { st.jump(); window.dispatchEvent(new CustomEvent('starlance:jump')) }
+      else pipSay('Jumping is an outside activity, Captain.')
+      return true
+    }
+    if (/\bdistill\b/.test(t) || /\bmake fuel\b/.test(t) || /\brefuel\b/.test(t)) {
+      if (m !== 'SHIP') pipSay('The still is aboard ship, Captain.')
+      else if (st.rock < 4) pipSay('Distilling takes four rock, Captain — the hold is short.')
+      else if (st.fuel >= 100) pipSay('Tanks are already full, Captain.')
+      else { gameAudio.distill(); st.distillFuel(); pipSay('Distilling, Captain — four rock in, eighteen percent up.') }
+      return true
+    }
+    if (/\bforge\b/.test(t) || /\bmake (a )?(bomb|weapon)\b/.test(t)) {
+      if (m !== 'SHIP') pipSay('The forge is aboard ship, Captain.')
+      else if (st.crystal < 2) pipSay('Forging takes two crystal, Captain.')
+      else { gameAudio.forge(); st.forgeWeapon(); pipSay('Forged, Captain — one more bomb on the rack.') }
+      return true
+    }
+    if (/\bscan\b/.test(t)) { pipSay(`Scanning ${st.currentPlanet} now. Tap MINE on the surface to uncover rock and crystal deposits.`); return true }
+    const planetHit = PLANETS.find((p) => t.includes(p.split(' ')[0].toLowerCase()))
+    if (planetHit && m === 'FLIGHT') { st.setCurrentPlanet(planetHit); pipSay(`Copy that, pilot. ${planetHit} is on our scope. Keep an eye on your fuel and trust your instincts.`); return true }
+    if (/\bsorn\b/.test(t) && m === 'SURFACE') { void talkToSorn(); return true }
+    if (t === 'pip' || /\bcall pip\b/.test(t)) { pipSay('Right here, Captain. Comms are open — ask me anything.'); return true }
+    return false
+  }
+
   const sendMessage = async (override?: string) => {
     const text = (override ?? question).trim()
     if (!text) return
     setPipLines((lines) => [...lines, { from: 'pilot', text }])
     setQuestion('')
+    // Spoken orders are worked before either mind sees the message:
+    // Pip executes them; while talking to Sorn, "Pip" hands the bar
+    // back to her.
+    if (chatTarget === 'sorn') {
+      const t = text.toLowerCase()
+      if (t.split(/\s+/).length <= 5 && /\bpip\b/.test(t)) {
+        setChatTarget('pip')
+        pipSay('Pip here, Captain. Comms are yours.')
+        return
+      }
+    } else if (runVoiceCommand(text)) return
     if (chatTarget === 'sorn') {
       try {
         const response = await fetch('/api/sorn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text, planet: currentPlanet, telemetry: { fuel: Math.ceil(fuel), rock, crystal, holdValue }, history: pipLines.filter((l) => l.from !== 'pip').slice(-6) }) })
@@ -635,7 +745,7 @@ export function StarlanceGame() {
       <div className="surface-status"><Metric label="FUEL" value={Math.ceil(fuel)} unit="%" icon={Fuel} /><Metric label="SHIELD" value={shield} unit="%" icon={Shield} /><Metric label="ROCK" value={rock} icon={Mountain} /><Metric label="CRYSTAL" value={crystal} icon={Gem} /></div>
       <div className="surface-landmark"><span className="eyebrow"><span /> UNKNOWN TERRAIN</span><h2>THE GLASS<br />CANYON</h2><p>{mineHint || (mined ? 'Fresh deposits exposed. Pip is scanning for more.' : 'A mineral seam glows beneath the fractured ice.')}</p><span className="scan-line" /></div>
       <div className="surface-bottom">
-        <div className="action-grid"><button className="action-button" onClick={() => { jump(); setMined(false); window.dispatchEvent(new CustomEvent('starlance:jump')) }}><ArrowUp size={18} /><strong>JUMP</strong><small>BOOST · 3 FUEL</small></button><button className="action-button mine-button" onClick={() => window.dispatchEvent(new CustomEvent('starlance:mine'))}><Pickaxe size={18} /><strong>MINE</strong><small>LASER EXTRACTION</small></button><button className="action-button" onClick={() => { const text = 'Right here, Captain. Comms are open — ask me anything.'; setPipLines((lines) => [...lines, { from: 'pip', text }]); speakPip(text) }}><Radio size={18} /><strong>CALL</strong><small>OPEN PIP COMMS</small></button><button className="action-button talk-button" onClick={() => void talkToSorn()}><MessageCircle size={18} /><strong>TALK</strong><small>SORN · THE NATIVE</small></button><button className="action-button ship-button" onClick={() => setMode('SHIP')}><Rocket size={18} /><strong>SHIP</strong><small>RETURN TO SHIP</small></button></div>
+        <div className="action-grid"><button className="action-button" onClick={() => { jump(); setMined(false); window.dispatchEvent(new CustomEvent('starlance:jump')) }}><ArrowUp size={18} /><strong>JUMP</strong><small>BOOST · 3 FUEL</small></button><button className="action-button mine-button" onClick={() => window.dispatchEvent(new CustomEvent('starlance:mine'))}><Pickaxe size={18} /><strong>MINE</strong><small>LASER EXTRACTION</small></button><button className="action-button" onClick={() => { const text = 'Right here, Captain. Comms are open — ask me anything.'; setPipLines((lines) => [...lines, { from: 'pip', text }]); speakPip(text) }}><Radio size={18} /><strong>CALL</strong><small>OPEN PIP COMMS</small></button><button className="action-button talk-button" onClick={() => void talkToSorn()}><MessageCircle size={18} /><strong>TALK</strong><small>SORN · THE NATIVE</small></button><button className="action-button ship-button" onClick={() => setMode('SHIP')}><Rocket size={18} /><strong>SHIP</strong><small>RETURN TO SHIP</small></button><button className="action-button thaw-button" onClick={() => (thawDeployed ? recallThaw() : deployThaw())}><Flame size={18} /><strong>THAW</strong><small>{thawDeployed ? 'RECALL DRONE' : 'DEPLOY DRONE'}</small></button></div>
       </div>
       {mineHint && <div className="mine-toast">{mineHint}</div>}
       <Stick side="left" input={flightInput.stickL} />
@@ -643,6 +753,8 @@ export function StarlanceGame() {
     </>}
 
     {mode === 'LAUNCH' && <video className="launch-video" src="/blastoff.mp4" preload="auto" autoPlay muted playsInline onEnded={() => setMode('FLIGHT')} onClick={() => setMode('FLIGHT')} onError={() => setMode('FLIGHT')} />}
+
+    {thawVideo && <video className="launch-video" src="/thaw-deploy.mp4" preload="auto" autoPlay muted playsInline onEnded={finishDeploy} onClick={finishDeploy} onError={finishDeploy} />}
 
     {mode === 'SHIP' && <>
       <header className="flight-header ship-header"><div className="brand-chip"><span className="brand-mark">S</span><div><strong>THE WAYFARER</strong><small>SHIP SYSTEMS <i /> ONLINE</small></div></div></header>
@@ -677,7 +789,7 @@ export function StarlanceGame() {
             </div>
           </div>
         </div>
-        <div className="ship-actions"><button className="conversion-button" onClick={() => { gameAudio.distill(); distillFuel() }} disabled={rock < 4 || fuel >= 100}><span className="conversion-icon"><Fuel size={18} /></span><span><strong>Distill fuel</strong><small>4 rock → +18% fuel</small></span><span className="convert-mark">↗</span></button><button className="conversion-button" onClick={() => { gameAudio.forge(); forgeWeapon() }} disabled={crystal < 2}><span className="conversion-icon amber"><Sparkles size={18} /></span><span><strong>Forge weapon</strong><small>2 crystal → +1 bomb <b>· {bombs} READY</b></small></span><span className="convert-mark">↗</span></button></div>
+        <div className="ship-actions"><button className="conversion-button" onClick={() => { gameAudio.distill(); distillFuel() }} disabled={rock < 4 || fuel >= 100}><span className="conversion-icon"><Fuel size={18} /></span><span><strong>Distill fuel</strong><small>4 rock → +18% fuel</small></span><span className="convert-mark">↗</span></button><button className="conversion-button" onClick={() => { gameAudio.forge(); forgeWeapon() }} disabled={crystal < 2}><span className="conversion-icon amber"><Sparkles size={18} /></span><span><strong>Forge weapon</strong><small>2 crystal → +1 bomb <b>· {bombs} READY</b></small></span><span className="convert-mark">↗</span></button><button className="conversion-button" onClick={() => (thawDeployed ? recallThaw() : deployThaw())}><span className="conversion-icon amber"><Flame size={18} /></span><span><strong>{thawDeployed ? 'Recall Thaw' : 'Deploy Thaw'}</strong><small>{thawDeployed ? 'MELT DRONE · RETURN TO BAY' : 'MELT DRONE · TETHERED'}</small></span><span className="convert-mark">↗</span></button></div>
         <div className="ship-launch-row">
           <button className="exit-vehicle-button" onClick={goSurface}><ChevronDown size={15} /> EXIT VEHICLE</button>
           <button className="blastoff-button-red" onClick={blastoff}><span>BLASTOFF</span><Rocket size={15} /><small>RETURN TO ORBIT</small></button>

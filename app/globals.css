@@ -155,7 +155,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #65e8ef; outline-
   .mode-surface .surface-status .metric-head { font-size: 8px; white-space: nowrap; }
   .mode-surface .surface-status .metric-value { margin-top: 0; font-size: 13px; white-space: nowrap; }
   .mode-surface .surface-bottom { left: 120px; right: 120px; }
-  .mode-surface .action-grid { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .mode-surface .action-grid { grid-template-columns: repeat(6, 1fr); gap: 6px; }
   .mode-surface .action-button { min-height: 40px; padding: 5px 8px; background: rgba(9,14,19,.55); }
   .mode-surface .action-button small { display: none; }
 }
@@ -215,6 +215,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #65e8ef; outline-
 .pip-bar-compose .mic-button.listening { color: #fff; background: #c93a3a; border-color: #ff7b6b; animation: mic-pulse 1s ease-in-out infinite; }
 @keyframes mic-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,90,80,.5); } 50% { box-shadow: 0 0 0 6px rgba(255,90,80,0); } }
 .talk-button > svg { color: #e8a04c; }
+.thaw-button > svg { color: #ffb35c; }
 .mic-popup-overlay { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; padding: 20px; background: rgba(3,6,9,.72); backdrop-filter: blur(4px); }
 .mic-popup { width: min(340px, 100%); display: grid; justify-items: center; gap: 10px; padding: 22px 20px; text-align: center; border: 1px solid rgba(111,224,231,.35); background: rgba(7,12,17,.96); box-shadow: 0 18px 50px rgba(0,0,0,.55); }
 .mic-popup-icon { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; color: #061012; background: #4ce2eb; }
