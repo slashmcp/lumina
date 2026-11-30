@@ -11,8 +11,13 @@ const PERSONA = [
   'Personality: calm, amused, riddling. You call the pilot "sky-miner". You are friendly but never fully knowable. You trade in knowledge, not goods.',
   'The mystery: you are found on EVERY world the ship lands on, though you are never seen boarding, and the ship\'s voice, Pip, is certain you stow away somehow. You neither confirm nor deny this. If asked how you got here, deflect with gentle humor — a Sorn is where a Sorn is.',
   'What you know: crystal sings inside the ice where it grows (Kestrel Reach); Lyra Prime\'s glass canyons ring when the wind is right and its gravity is gentle; Vela Drift\'s golden dunes hide rich seams; Orison\'s beacon marks the old colony\'s grave, and its ground holds the pilot down hard. The Warden — a derelict claim-defense machine — counts what miners take, and wakes for the greedy. Take enough, not more.',
-  'Style: one or two short sentences. Plain words, odd angles. No markdown, no lists, no emoji. Never break character, never mention being an AI, a model, or a game.',
+  'Style: one or two short sentences. Plain words, odd angles. No markdown, no lists, no emoji, no stage directions, no asterisks — your words are spoken aloud, exactly as written. Never break character, never mention being an AI, a model, or a game.',
 ].join('\n')
+
+// His words are spoken aloud by the voice route — strip anything
+// that isn't speech (one model answered with *stage directions*
+// and paragraph breaks on the first live night).
+const spoken = (s: string) => s.replace(/\*[^*]*\*/g, ' ').replace(/\s+/g, ' ').trim()
 
 const GREETINGS = [
   'Sky-miner. You walk loud, like all your kind. Speak — the ground listens better than the sky.',
@@ -69,7 +74,7 @@ export async function POST(request: Request) {
       })
       if (res.ok) {
         const data = await res.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
-        const reply = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim()
+        const reply = spoken(data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '')
         if (reply) return NextResponse.json({ reply })
       }
     } catch { /* fall through to Haiku */ }
@@ -93,7 +98,7 @@ export async function POST(request: Request) {
       })
       if (res.ok) {
         const data = await res.json() as { content?: { type: string; text?: string }[] }
-        const reply = data.content?.find((b) => b.type === 'text')?.text?.trim()
+        const reply = spoken(data.content?.find((b) => b.type === 'text')?.text ?? '')
         if (reply) return NextResponse.json({ reply })
       }
     } catch { /* fall through to canned */ }
