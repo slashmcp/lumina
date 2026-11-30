@@ -238,8 +238,8 @@ export function StarlanceGame() {
       const first = !greetedOnceRef.current
       greetedOnceRef.current = true
       const text = first
-        ? 'Welcome aboard, Captain. Console is green — cargo, fuel and shield are on the board.'
-        : 'Welcome back aboard, Captain. Console is green — cargo, fuel and shield are on the board.'
+        ? 'Welcome aboard Captain. Console is green — cargo, fuel and shield are on the board.'
+        : 'Welcome back aboard Captain. Console is green — cargo, fuel and shield are on the board.'
       setPipLines((lines) => [...lines, { from: 'pip', text }])
       speakPip(text)
     }
