@@ -65,10 +65,79 @@ function makeIceTexture(): THREE.Texture {
   return tex
 }
 
+// Procedural planet skins (Will, 2026-11-29): canvas textures so the
+// destination worlds read as places, not billiard balls — mottled
+// terrain, banding, and polar caps where the fiction wants them.
+function makePlanetTexture(name: PlanetName): THREE.CanvasTexture {
+  const palettes: Record<PlanetName, { base: string; dark: string; light: string; cap: string | null; band: number }> = {
+    'Lyra Prime': { base: '#b85c28', dark: '#7a3410', light: '#e08a4a', cap: null, band: 0.25 },
+    'Kestrel Reach': { base: '#7fa8c9', dark: '#4a7196', light: '#cfe6f5', cap: '#f4fafd', band: 0.12 },
+    'Vela Drift': { base: '#d9b878', dark: '#a8834a', light: '#f2e2b0', cap: null, band: 0.85 },
+    'Orison': { base: '#6a4a9e', dark: '#3d2566', light: '#9a76d6', cap: null, band: 0.3 },
+  }
+  const p = palettes[name]
+  const cv = document.createElement('canvas')
+  cv.width = 512
+  cv.height = 256
+  const g = cv.getContext('2d')!
+  g.fillStyle = p.base
+  g.fillRect(0, 0, 512, 256)
+  for (let i = 0; i < 26; i++) {
+    const y = Math.random() * 256
+    g.fillStyle = Math.random() < 0.5 ? p.dark : p.light
+    g.globalAlpha = 0.05 + Math.random() * p.band * 0.22
+    g.fillRect(0, y, 512, 3 + Math.random() * 14)
+  }
+  for (let i = 0; i < 900; i++) {
+    const x = Math.random() * 512
+    const y = Math.random() * 256
+    const r = 2 + Math.random() * 13
+    g.fillStyle = Math.random() < 0.5 ? p.dark : p.light
+    g.globalAlpha = 0.05 + Math.random() * 0.13
+    g.beginPath()
+    g.ellipse(x, y, r, r * (0.4 + Math.random() * 0.4), 0, 0, Math.PI * 2)
+    g.fill()
+  }
+  g.globalAlpha = 1
+  if (p.cap) {
+    const grad = g.createLinearGradient(0, 0, 0, 256)
+    grad.addColorStop(0, p.cap)
+    grad.addColorStop(0.16, p.cap)
+    grad.addColorStop(0.24, 'rgba(255,255,255,0)')
+    grad.addColorStop(0.76, 'rgba(255,255,255,0)')
+    grad.addColorStop(0.84, p.cap)
+    grad.addColorStop(1, p.cap)
+    g.fillStyle = grad
+    g.fillRect(0, 0, 512, 256)
+  }
+  const tex = new THREE.CanvasTexture(cv)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
 function buildShip(flame: boolean): { group: THREE.Group; flame: THREE.Mesh | null } {
   const group = new THREE.Group()
-  const steel = new THREE.MeshStandardMaterial({ color: 0xc9ced6, metalness: 0.92, roughness: 0.32 })
+  // Hull paneling (Will, 2026-11-29 upgrade): seams and rivets in a
+  // canvas texture, so the steel reads as plates, not a tin can.
+  const hullCv = document.createElement('canvas')
+  hullCv.width = 256
+  hullCv.height = 256
+  const hg = hullCv.getContext('2d')!
+  hg.fillStyle = '#e9edf1'
+  hg.fillRect(0, 0, 256, 256)
+  hg.strokeStyle = 'rgba(70,78,88,0.55)'
+  hg.lineWidth = 2
+  for (const x of [0, 64, 128, 192]) { hg.beginPath(); hg.moveTo(x, 0); hg.lineTo(x, 256); hg.stroke() }
+  for (const y of [52, 128, 204]) { hg.beginPath(); hg.moveTo(0, y); hg.lineTo(256, y); hg.stroke() }
+  hg.fillStyle = 'rgba(70,78,88,0.8)'
+  for (let x = 8; x < 256; x += 16) {
+    for (const y of [52, 128, 204]) { hg.beginPath(); hg.arc(x, y - 5, 1.6, 0, Math.PI * 2); hg.fill() }
+  }
+  const hullTex = new THREE.CanvasTexture(hullCv)
+  hullTex.wrapS = THREE.RepeatWrapping
+  const steel = new THREE.MeshStandardMaterial({ color: 0xc9ced6, map: hullTex, metalness: 0.85, roughness: 0.38 })
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x3a4149, metalness: 0.85, roughness: 0.45 })
+  const accentMat = new THREE.MeshStandardMaterial({ color: 0xd8542e, metalness: 0.4, roughness: 0.5, emissive: 0x903312, emissiveIntensity: 0.35 })
 
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.63, 3.4, 28), steel)
   group.add(body)
@@ -84,6 +153,11 @@ function buildShip(flame: boolean): { group: THREE.Group; flame: THREE.Mesh | nu
   windowBand.position.y = 1.45
   group.add(windowBand)
 
+  // Suit-orange accent band under the windows — the Wayfarer's livery.
+  const accent = new THREE.Mesh(new THREE.CylinderGeometry(0.568, 0.568, 0.13, 28), accentMat)
+  accent.position.y = 1.12
+  group.add(accent)
+
   for (let i = 0; i < 3; i++) {
     const fin = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.05, 0.6), darkMetal)
     const angle = (i / 3) * Math.PI * 2
@@ -91,6 +165,9 @@ function buildShip(flame: boolean): { group: THREE.Group; flame: THREE.Mesh | nu
     fin.rotation.y = angle
     fin.rotation.z = Math.sin(angle) * 0.18
     fin.rotation.x = -Math.cos(angle) * 0.18
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.3, 0.62), accentMat)
+    stripe.position.y = -0.3
+    fin.add(stripe)
     group.add(fin)
   }
 
@@ -109,6 +186,29 @@ function buildShip(flame: boolean): { group: THREE.Group; flame: THREE.Mesh | nu
       group.add(nozzle)
     }
   }
+
+  // Nav lights (port red, starboard green), a whip antenna, and the
+  // idle glow inside the engine bell.
+  const port = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), new THREE.MeshBasicMaterial({ color: 0xff3524 }))
+  port.position.set(-0.66, 0.2, 0)
+  group.add(port)
+  const starboard = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), new THREE.MeshBasicMaterial({ color: 0x2aff66 }))
+  starboard.position.set(0.66, 0.2, 0)
+  group.add(starboard)
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.75, 6), darkMetal)
+  antenna.position.set(0.34, 2.75, 0)
+  antenna.rotation.z = -0.25
+  group.add(antenna)
+  const antennaTip = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), new THREE.MeshBasicMaterial({ color: 0xf2f7fa }))
+  antennaTip.position.set(0.43, 3.12, 0)
+  group.add(antennaTip)
+  const bellGlow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.24, 20),
+    new THREE.MeshBasicMaterial({ color: 0x9fd8ef, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
+  )
+  bellGlow.rotation.x = Math.PI / 2
+  bellGlow.position.y = -2.13
+  group.add(bellGlow)
 
   let flameMesh: THREE.Mesh | null = null
   if (flame) {
@@ -982,16 +1082,43 @@ export function GameCanvas() {
       // scrolling ground plane read as an ocean (Will, 2026-11-26).
 
       // Destination planet, growing as the store's distance closes.
-      const planetMat = new THREE.MeshStandardMaterial({ color: PLANET_COLORS[useGameStore.getState().currentPlanet], roughness: 0.85, metalness: 0.05 })
-      const planet = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 48), planetMat)
+      // Textured skin per world + a fresnel atmosphere shell (Will,
+      // 2026-11-29 upgrade — no more flat billiard balls).
+      const planetMats = {} as Record<PlanetName, THREE.MeshStandardMaterial>
+      for (const n of Object.keys(PLANET_COLORS) as PlanetName[]) {
+        planetMats[n] = new THREE.MeshStandardMaterial({ map: makePlanetTexture(n), roughness: 0.9, metalness: 0.02 })
+      }
+      const planet = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 48), planetMats[useGameStore.getState().currentPlanet])
+      planet.userData.planet = useGameStore.getState().currentPlanet
       scene.add(planet)
+      const glowMat = new THREE.ShaderMaterial({
+        uniforms: { c: { value: new THREE.Color(PLANET_COLORS[useGameStore.getState().currentPlanet]) } },
+        vertexShader: 'varying vec3 vN; varying vec3 vP; void main(){ vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vP = mv.xyz; gl_Position = projectionMatrix * mv; }',
+        fragmentShader: 'uniform vec3 c; varying vec3 vN; varying vec3 vP; void main(){ vec3 v = normalize(-vP); float f = pow(1.0 - abs(dot(normalize(vN), v)), 3.0); gl_FragColor = vec4(c, 1.0) * f * 1.5; }',
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+      const glow = new THREE.Mesh(new THREE.SphereGeometry(1.14, 48, 48), glowMat)
+      planet.add(glow)
+      const ringCv = document.createElement('canvas')
+      ringCv.width = 256
+      ringCv.height = 256
+      const rg = ringCv.getContext('2d')!
+      for (let r = 126; r > 84; r -= 2) {
+        rg.beginPath()
+        rg.arc(128, 128, r, 0, Math.PI * 2)
+        rg.strokeStyle = `rgba(190, 215, 228, ${(0.10 + Math.random() * 0.30).toFixed(3)})`
+        rg.lineWidth = 1.6
+        rg.stroke()
+      }
+      const ringTex = new THREE.CanvasTexture(ringCv)
       const ringDisc = new THREE.Mesh(
         new THREE.RingGeometry(1.45, 2.15, 64),
-        new THREE.MeshBasicMaterial({ color: 0xa9c6d4, transparent: true, opacity: 0.30, side: THREE.DoubleSide }),
+        new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, side: THREE.DoubleSide, depthWrite: false }),
       )
       ringDisc.rotation.x = Math.PI / 2.35
       planet.add(ringDisc)
-      const targetColor = new THREE.Color()
 
       // The ship.
       const { group: ship, flame } = buildShip(true)
@@ -1334,8 +1461,11 @@ export function GameCanvas() {
         planet.scale.setScalar(radius)
         planet.position.set(6.5 - closeness * 2.2, 3.4, -80 + closeness * 30)
         planet.rotation.y = t * 0.02
-        targetColor.setHex(PLANET_COLORS[s.currentPlanet])
-        planetMat.color.lerp(targetColor, 0.05)
+        if (planet.userData.planet !== s.currentPlanet) {
+          planet.userData.planet = s.currentPlanet
+          planet.material = planetMats[s.currentPlanet]
+          glowMat.uniforms.c.value.setHex(PLANET_COLORS[s.currentPlanet])
+        }
 
         // Ring trails: a fresh trail every few seconds, Sonic-style.
         if (combat) {
@@ -1357,6 +1487,7 @@ export function GameCanvas() {
             const dy = ring.mesh.position.y - ship.position.y
             if (Math.hypot(dx, dy) < 1.75) {
               s.addRing()
+              gameAudio.coin()
               s.addHoldValue(250)
               s.repairShield(4)
               // Slipstream: threading a ring closes the distance faster.

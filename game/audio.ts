@@ -359,6 +359,28 @@ class GameAudio {
     return this.master
   }
 
+  coin() {
+    if (!this.ctx || !this.out()) return
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    // Coin ching (Will, 2026-11-29): the arcade two-tone — B5 up to
+    // E6, square wave with a bright metallic partial on top.
+    const notes: [number, number, number][] = [[987.77, 0, 0.07], [1318.51, 0.07, 0.34]]
+    for (const [f, dt, dur] of notes) {
+      const o = ctx.createOscillator()
+      o.type = 'square'
+      o.frequency.value = f
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0.0001, t + dt)
+      g.gain.exponentialRampToValueAtTime(0.05, t + dt + 0.012)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dt + dur)
+      o.connect(g).connect(this.master!)
+      o.start(t + dt)
+      o.stop(t + dt + dur + 0.05)
+      this.ping(f * 2, t + dt, dur * 0.6, 0.016, 'sine', this.master!)
+    }
+  }
+
   mine(kind: 'rock' | 'crystal') {
     if (!this.ctx || !this.out()) return
     const ctx = this.ctx
