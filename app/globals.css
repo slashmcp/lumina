@@ -222,6 +222,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #65e8ef; outline-
 .mic-popup p { margin: 0; color: #a9babd; font-size: 12px; line-height: 1.55; }
 .mic-popup-actions { display: grid; gap: 8px; width: 100%; margin-top: 4px; }
 .mic-popup-actions .primary-button { justify-content: center; }
+.mic-popup-actions a.primary-button { text-decoration: none; display: flex; align-items: center; gap: 8px; }
 .mic-popup-skip { padding: 8px; color: #839094; background: none; border: 0; font-size: 11px; letter-spacing: .08em; cursor: pointer; }
 .pip-bar-tag i { width: 5px; height: 5px; border-radius: 50%; background: #6de6c8; }
 .pip-bar-line { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: #cfdbdc; font-size: 11px; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }

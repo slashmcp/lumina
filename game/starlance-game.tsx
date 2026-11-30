@@ -232,7 +232,7 @@ export function StarlanceGame() {
   // Mic enable popup (Will, 2026-11-30): browsers only grant the
   // mic from an explicit prompt, so the game asks properly —
   // 'ask' offers the enable button, 'blocked' explains the un-block.
-  const [micPrompt, setMicPrompt] = useState<null | 'ask' | 'blocked'>(null)
+  const [micPrompt, setMicPrompt] = useState<null | 'ask' | 'blocked' | 'chrome'>(null)
   const micDismissedRef = useRef(false)
   const [tiltOn, setTiltOn] = useState(false)
   // Title slideshow (Will, 2026-11-29): the inspiration photos, not a
@@ -477,6 +477,9 @@ export function StarlanceGame() {
   // its own). The mic records only while the comm button is held;
   // releasing it sends whatever was heard to Pip or Sorn.
   const enableMic = async () => {
+    // This call is what summons the browser's own permission popup
+    // (Will, 2026-11-30) — when the browser has one to give.
+    if (!navigator.mediaDevices?.getUserMedia) { setMicPrompt('chrome'); return }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       stream.getTracks().forEach((t) => t.stop())
@@ -485,13 +488,21 @@ export function StarlanceGame() {
       const text = 'Comms are open, Captain. Hold the mic button and talk to me.'
       setPipLines((lines) => [...lines, { from: 'pip', text }])
       speakPip(text)
-    } catch {
-      setMicPrompt('blocked')
+    } catch (e) {
+      // A refusal in a real browser is a block; a missing-API style
+      // error means this browser can't do voice at all.
+      const name = (e as { name?: string })?.name ?? ''
+      setMicPrompt(name === 'NotAllowedError' ? 'blocked' : 'chrome')
     }
   }
 
   const startComms = async () => {
     if (listening) return
+    // Environment check first: speech recognition only exists in
+    // Chrome proper — in-app browsers and Samsung Internet can't
+    // hear at all, and no permission popup will ever come there.
+    const hasSR = 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window
+    if (!hasSR) { setMicPrompt('chrome'); return }
     // Permission gate: if the mic was never granted, don't fumble
     // into recognition — put the enable popup up instead.
     let micOk = false
@@ -507,12 +518,7 @@ export function StarlanceGame() {
     type Recog = { lang: string; interimResults: boolean; maxAlternatives: number; onresult: ((e: { results: { transcript: string }[][] }) => void) | null; onerror: ((e: { error?: string }) => void) | null; onend: (() => void) | null; start: () => void; stop: () => void }
     const w = window as unknown as { SpeechRecognition?: new () => Recog; webkitSpeechRecognition?: new () => Recog }
     const SR = w.SpeechRecognition ?? w.webkitSpeechRecognition
-    if (!SR) {
-      const text = 'Voice comms need a Chrome browser, Captain — typing still works.'
-      setPipLines((lines) => [...lines, { from: 'pip', text }])
-      speakPip(text)
-      return
-    }
+    if (!SR) { setMicPrompt('chrome'); return }
     const rec = new SR()
     recognitionRef.current = rec
     rec.lang = 'en-US'
@@ -677,11 +683,18 @@ export function StarlanceGame() {
             <button className="primary-button" onClick={() => void enableMic()}><span>Enable mic</span><Mic size={16} /></button>
             <button className="mic-popup-skip" onClick={() => { micDismissedRef.current = true; setMicPrompt(null) }}>Not now</button>
           </div>
-        </> : <>
+        </> : micPrompt === 'blocked' ? <>
           <strong>MIC BLOCKED</strong>
           <p>Chrome blocked the microphone for this site. Tap the icon at the left of the address bar, open Site settings, set Microphone to Allow — then hold the comm button again.</p>
           <div className="mic-popup-actions">
             <button className="primary-button" onClick={() => setMicPrompt(null)}><span>Got it</span></button>
+          </div>
+        </> : <>
+          <strong>VOICE NEEDS CHROME</strong>
+          <p>This browser can't hear you — voice comms only work in the Chrome app, and no permission popup will ever appear here. Open the game in Chrome and the mic is yours.</p>
+          <div className="mic-popup-actions">
+            <a className="primary-button" href="intent://lumina-swart-six.vercel.app/#Intent;scheme=https;package=com.android.chrome;end"><span>Open in Chrome</span></a>
+            <button className="mic-popup-skip" onClick={() => { micDismissedRef.current = true; setMicPrompt(null) }}>Keep typing instead</button>
           </div>
         </>}
       </div>
