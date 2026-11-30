@@ -229,6 +229,11 @@ export function StarlanceGame() {
   const [chatTarget, setChatTarget] = useState<'pip' | 'sorn'>('pip')
   const [listening, setListening] = useState(false)
   const recognitionRef = useRef<{ stop: () => void } | null>(null)
+  // Mic enable popup (Will, 2026-11-30): browsers only grant the
+  // mic from an explicit prompt, so the game asks properly —
+  // 'ask' offers the enable button, 'blocked' explains the un-block.
+  const [micPrompt, setMicPrompt] = useState<null | 'ask' | 'blocked'>(null)
+  const micDismissedRef = useRef(false)
   const [tiltOn, setTiltOn] = useState(false)
   // Title slideshow (Will, 2026-11-29): the inspiration photos, not a
   // single cover image — key art, the Starship reference, the pilot,
@@ -471,8 +476,34 @@ export function StarlanceGame() {
   // tap-to-start — the tap version felt broken when it stopped on
   // its own). The mic records only while the comm button is held;
   // releasing it sends whatever was heard to Pip or Sorn.
-  const startComms = () => {
+  const enableMic = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      stream.getTracks().forEach((t) => t.stop())
+      try { localStorage.setItem('lumina-mic-ok', '1') } catch { /* private mode */ }
+      setMicPrompt(null)
+      const text = 'Comms are open, Captain. Hold the mic button and talk to me.'
+      setPipLines((lines) => [...lines, { from: 'pip', text }])
+      speakPip(text)
+    } catch {
+      setMicPrompt('blocked')
+    }
+  }
+
+  const startComms = async () => {
     if (listening) return
+    // Permission gate: if the mic was never granted, don't fumble
+    // into recognition — put the enable popup up instead.
+    let micOk = false
+    try { micOk = localStorage.getItem('lumina-mic-ok') === '1' } catch { /* ignore */ }
+    if (!micOk && !micDismissedRef.current) {
+      try {
+        const perm = await navigator.permissions.query({ name: 'microphone' as PermissionName })
+        if (perm.state === 'denied') { setMicPrompt('blocked'); return }
+        if (perm.state === 'prompt') { setMicPrompt('ask'); return }
+        if (perm.state === 'granted') micOk = true
+      } catch { /* permissions API unavailable — let recognition try */ }
+    }
     type Recog = { lang: string; interimResults: boolean; maxAlternatives: number; onresult: ((e: { results: { transcript: string }[][] }) => void) | null; onerror: ((e: { error?: string }) => void) | null; onend: (() => void) | null; start: () => void; stop: () => void }
     const w = window as unknown as { SpeechRecognition?: new () => Recog; webkitSpeechRecognition?: new () => Recog }
     const SR = w.SpeechRecognition ?? w.webkitSpeechRecognition
@@ -493,11 +524,7 @@ export function StarlanceGame() {
     }
     rec.onerror = (e) => {
       setListening(false)
-      if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
-        const text = 'Comms can\'t hear you, Captain — the mic is blocked. Allow microphone access for this site, then hold the comm button again.'
-        setPipLines((lines) => [...lines, { from: 'pip', text }])
-        speakPip(text)
-      }
+      if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') setMicPrompt('blocked')
     }
     rec.onend = () => setListening(false)
     setListening(true)
@@ -639,6 +666,25 @@ export function StarlanceGame() {
         <button type="submit" aria-label="Send message" disabled={!question.trim()}><ArrowRight size={15} /></button>
         <button type="button" className={`mic-button ${listening ? 'listening' : ''}`} aria-label="Voice comms — hold to talk" onPointerDown={(e) => { e.preventDefault(); startComms() }} onPointerUp={stopComms} onPointerLeave={stopComms} onPointerCancel={stopComms} onContextMenu={(e) => e.preventDefault()}><Mic size={15} /></button>
       </form>
+    </div>}
+    {micPrompt && <div className="mic-popup-overlay" role="dialog" aria-modal="true" aria-label="Enable microphone">
+      <div className="mic-popup">
+        <span className="mic-popup-icon"><Mic size={22} /></span>
+        {micPrompt === 'ask' ? <>
+          <strong>COMMS MIC OFFLINE</strong>
+          <p>Pip can't hear you yet. Enable the microphone to talk to your ship by voice — hold the mic button, speak, release to send.</p>
+          <div className="mic-popup-actions">
+            <button className="primary-button" onClick={() => void enableMic()}><span>Enable mic</span><Mic size={16} /></button>
+            <button className="mic-popup-skip" onClick={() => { micDismissedRef.current = true; setMicPrompt(null) }}>Not now</button>
+          </div>
+        </> : <>
+          <strong>MIC BLOCKED</strong>
+          <p>Chrome blocked the microphone for this site. Tap the icon at the left of the address bar, open Site settings, set Microphone to Allow — then hold the comm button again.</p>
+          <div className="mic-popup-actions">
+            <button className="primary-button" onClick={() => setMicPrompt(null)}><span>Got it</span></button>
+          </div>
+        </>}
+      </div>
     </div>}
     {(mode === 'SHIP' || mode === 'SURFACE') && <button className="audio-toggle" onClick={toggleMute} aria-label={muted ? 'Unmute sound' : 'Mute sound'}>{muted ? <VolumeX size={17} /> : <Volume2 size={17} />}</button>}
   </main>
