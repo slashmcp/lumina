@@ -697,6 +697,68 @@ export function GameCanvas() {
         scene.add(shard)
       }
 
+      // Terrain pass (Will, 2026-11-30 — "make it fancier"):
+      // horizon ridge silhouettes in the fog, glowing fissures
+      // cracked through the ice, tilted pressure slabs, and ground
+      // sparkle — the flats stop reading as an empty stage.
+      const ridgeMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(GROUND_COLORS[state.currentPlanet]).multiplyScalar(0.5), roughness: 1, flatShading: true })
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2 + ((i * 37) % 10) / 22
+        const r = 46 + ((i * 53) % 22)
+        const h = 5 + ((i * 29) % 9)
+        const ridge = new THREE.Mesh(new THREE.ConeGeometry(6 + ((i * 41) % 8), h, 5), ridgeMat)
+        const rx = Math.cos(a) * r
+        const rz = Math.sin(a) * r
+        ridge.position.set(rx, groundHeight(rx, rz) + h * 0.32, rz)
+        ridge.rotation.y = i * 1.7
+        ridge.scale.z = 0.55
+        scene.add(ridge)
+      }
+      const fissureMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false })
+      for (let i = 0; i < 7; i++) {
+        let fx = Math.cos(i * 2.13 + 0.8) * (6 + ((i * 31) % 12))
+        let fz = Math.sin(i * 2.13 + 0.8) * (6 + ((i * 31) % 12)) - 2
+        let fa = i * 1.37 + 0.5
+        for (let sgm = 0; sgm < 4; sgm++) {
+          const len = 1.1 + ((i * 17 + sgm * 13) % 10) / 8
+          const mx = fx + Math.cos(fa) * len / 2
+          const mz = fz - Math.sin(fa) * len / 2
+          const seg = new THREE.Mesh(new THREE.BoxGeometry(len, 0.03, 0.09 + ((sgm * 7) % 5) / 60), fissureMat)
+          seg.rotation.y = fa
+          seg.position.set(mx, groundHeight(mx, mz) + 0.05, mz)
+          scene.add(seg)
+          fx += Math.cos(fa) * len
+          fz -= Math.sin(fa) * len
+          fa += (((i + sgm) * 23) % 10 - 5) / 9
+        }
+      }
+      const slabMat = new THREE.MeshStandardMaterial({ color: 0x9fd3e2, roughness: 0.3, metalness: 0.05, flatShading: true })
+      for (let i = 0; i < 12; i++) {
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(1.4 + ((i * 19) % 10) / 6, 0.22, 0.9 + ((i * 23) % 10) / 9), slabMat)
+        const a = i * 2.35 + 0.4
+        const r = 9 + ((i * 43) % 24)
+        const sx = Math.cos(a) * r
+        const sz = Math.sin(a) * r - 2
+        slab.position.set(sx, groundHeight(sx, sz) + 0.1, sz)
+        slab.rotation.set(((i * 11) % 10) / 30 - 0.16, i * 1.31, ((i * 7) % 10) / 34 - 0.14)
+        scene.add(slab)
+      }
+      const sparkCount = 240
+      const sparkPos = new Float32Array(sparkCount * 3)
+      for (let i = 0; i < sparkCount; i++) {
+        const a = i * 2.39996 + 0.7
+        const r = 3 + ((i * 61) % 40)
+        const sx = Math.cos(a) * r
+        const sz = Math.sin(a) * r - 2
+        sparkPos[i * 3] = sx
+        sparkPos[i * 3 + 1] = groundHeight(sx, sz) + 0.06
+        sparkPos[i * 3 + 2] = sz
+      }
+      const sparkGeo = new THREE.BufferGeometry()
+      sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3))
+      const sparkMat = new THREE.PointsMaterial({ color: 0xeaf7ff, size: 0.09, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false })
+      scene.add(new THREE.Points(sparkGeo, sparkMat))
+
       // The Starship, landed — she towers over the site, as she should.
       const ship = buildStarship()
       ship.position.set(-11.5, groundHeight(-11.5, -20.5) - 0.2, -20.5)
@@ -835,7 +897,7 @@ export function GameCanvas() {
       drone.visible = false
       scene.add(drone)
       const beamMat = new THREE.MeshBasicMaterial({ color: 0xcfefff, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false })
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 3.0, 8, 1, true), beamMat)
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.065, 3.0, 8, 1, true), beamMat)
       beam.position.set(0, -2.1, 0.3)
       drone.add(beam)
       const hoseCurve = new THREE.CatmullRomCurve3([
@@ -849,6 +911,19 @@ export function GameCanvas() {
         new THREE.MeshStandardMaterial({ color: 0x1d1f24, roughness: 0.7, metalness: 0.3 }),
       )
       drone.add(hose)
+      // Tapered vacuum nozzle (Will, 2026-11-30 — matched to his
+      // deploy video): the hose ends in a cone that necks down from
+      // the hose and flares out to the suction mouth, aimed along
+      // the hose's end tangent so it kisses the melt pool.
+      const hoseEnd = hoseCurve.getPoint(1)
+      const hoseTan = hoseCurve.getTangent(1).normalize()
+      const nozzle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.075, 0.21, 0.42, 12, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.45, metalness: 0.7, side: THREE.DoubleSide }),
+      )
+      nozzle.position.copy(hoseEnd).addScaledVector(hoseTan, 0.1)
+      nozzle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), hoseTan.clone().negate())
+      drone.add(nozzle)
       const poolMat = new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false })
       const pool = new THREE.Mesh(new THREE.CircleGeometry(1.25, 24), poolMat)
       pool.rotation.x = -Math.PI / 2
@@ -1054,6 +1129,7 @@ export function GameCanvas() {
         drone.rotation.y = -0.4 + Math.sin(t * 0.23) * 0.15
         droneBlades.forEach((b) => { b.rotation.y += dt * 28 })
         beamMat.opacity = 0.55 + Math.sin(t * 37) * 0.12 + Math.random() * 0.1
+        sparkMat.opacity = 0.5 + Math.sin(t * 2.9) * 0.25
         poolMat.opacity = 0.26 + Math.sin(t * 2.4) * 0.08
         pool.scale.setScalar(1 + Math.sin(t * 2.4) * 0.05)
         pilot.rotation.z = moving ? Math.sin(t * 10) * 0.045 : 0
