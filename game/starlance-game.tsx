@@ -22,8 +22,66 @@ type PipLine = { from: 'pip' | 'pilot'; text: string }
 
 // Pip's voice (Will, 2026-11-29): her lines are spoken aloud with the
 // device's built-in text-to-speech — no service, no key, works offline.
+// Pip's voice (Will, 2026-11-29): scripted lines are pre-rendered
+// in Sarah's voice — the voice from the Swivel presentation — and
+// played as clips. Lines outside the book (live AI replies) fall
+// back to the device voice until a cloud voice exists.
+// Pip has a personality (Will, 2026-11-29): the ship herself — dry
+// wit, quietly smug about her hull, fiercely loyal to her Captain —
+// and she never greets him the same way twice.
+const GREETINGS_ABOARD = [
+  'Welcome aboard Captain. Console is green — cargo, fuel and shield are on the board.',
+  'Morning Captain. Tanks are holding, shield is charged, and I kept your seat warm.',
+  'Captain on the bridge. Everything is green — I ran the checks twice, because I like us alive.',
+  'Welcome aboard Captain. The Wayfarer is fueled, sealed, and only mildly judging your last landing.',
+  'Ah, there you are. Systems green across the board — shall we go make some money?',
+  'Captain. Hull is tight, coffee is theoretical, and the hold is ready to be filled.',
+]
+const GREETINGS_RETURN = [
+  'Welcome back aboard Captain. Console is green — cargo, fuel and shield are on the board.',
+  'Back so soon? The hold still has room Captain. Let us fix that.',
+  'Welcome back. I kept everything exactly as you left it — including the dust.',
+  'The Captain returns. Shield is steady, tanks are ready — where to next?',
+]
+const VOICE_CLIPS: Record<string, string> = {
+  [GREETINGS_ABOARD[0]]: '/voice/greet-1.mp3',
+  [GREETINGS_ABOARD[1]]: '/voice/greet-2.mp3',
+  [GREETINGS_ABOARD[2]]: '/voice/greet-3.mp3',
+  [GREETINGS_ABOARD[3]]: '/voice/greet-4.mp3',
+  [GREETINGS_ABOARD[4]]: '/voice/greet-5.mp3',
+  [GREETINGS_ABOARD[5]]: '/voice/greet-6.mp3',
+  [GREETINGS_RETURN[0]]: '/voice/return-1.mp3',
+  [GREETINGS_RETURN[1]]: '/voice/return-2.mp3',
+  [GREETINGS_RETURN[2]]: '/voice/return-3.mp3',
+  [GREETINGS_RETURN[3]]: '/voice/return-4.mp3',
+  'Right here, Captain. Comms are open — ask me anything.': '/voice/call.mp3',
+  'Fuel is precious out here. Land at a nearby beacon, then distill four rock into eighteen percent fuel aboard ship.': '/voice/fuel.mp3',
+  'Scanning Lyra Prime now. Tap MINE on the surface to uncover rock and crystal deposits.': '/voice/scan-lyra.mp3',
+  'Scanning Kestrel Reach now. Tap MINE on the surface to uncover rock and crystal deposits.': '/voice/scan-kestrel.mp3',
+  'Scanning Vela Drift now. Tap MINE on the surface to uncover rock and crystal deposits.': '/voice/scan-vela.mp3',
+  'Scanning Orison now. Tap MINE on the surface to uncover rock and crystal deposits.': '/voice/scan-orison.mp3',
+  'Copy that, pilot. Lyra Prime is on our scope. Keep an eye on your fuel and trust your instincts.': '/voice/scope-lyra.mp3',
+  'Copy that, pilot. Kestrel Reach is on our scope. Keep an eye on your fuel and trust your instincts.': '/voice/scope-kestrel.mp3',
+  'Copy that, pilot. Vela Drift is on our scope. Keep an eye on your fuel and trust your instincts.': '/voice/scope-vela.mp3',
+  'Copy that, pilot. Orison is on our scope. Keep an eye on your fuel and trust your instincts.': '/voice/scope-orison.mp3',
+  'Copy that. Blue-glass canyons. Rich in deep-core crystal.': '/voice/note-lyra.mp3',
+  'Copy that. Ice fields under an aurora. Crystal forms deep in the fractures.': '/voice/note-kestrel.mp3',
+  'Copy that. Golden dunes over a sea of cloud. Easy flying, rich seams.': '/voice/note-vela.mp3',
+  'Copy that. Long-range beacon detected near the old colony.': '/voice/note-orison.mp3',
+}
+
+let pipClip: HTMLAudioElement | null = null
+
 function speakPip(text: string) {
   try {
+    const clip = VOICE_CLIPS[text]
+    if (clip) {
+      window.speechSynthesis?.cancel()
+      if (pipClip) { pipClip.pause(); pipClip = null }
+      pipClip = new Audio(clip)
+      void pipClip.play().catch(() => {})
+      return
+    }
     const synth = window.speechSynthesis
     if (!synth) return
     synth.cancel()
@@ -39,8 +97,8 @@ function speakPip(text: string) {
 
 const planetNotes: Record<PlanetName, string> = {
   'Lyra Prime': 'Blue-glass canyons. Rich in deep-core crystal.',
-  'Kestrel Reach': 'A quiet red-rock belt. Good salvage prospects.',
-  'Vela Drift': 'Unstable ice shelf. Keep your shields charged.',
+  'Kestrel Reach': 'Ice fields under an aurora. Crystal forms deep in the fractures.',
+  'Vela Drift': 'Golden dunes over a sea of cloud. Easy flying, rich seams.',
   Orison: 'Long-range beacon detected near the old colony.',
 }
 
@@ -277,9 +335,8 @@ export function StarlanceGame() {
       welcomedRef.current = true
       const first = !greetedOnceRef.current
       greetedOnceRef.current = true
-      const text = first
-        ? 'Welcome aboard Captain. Console is green — cargo, fuel and shield are on the board.'
-        : 'Welcome back aboard Captain. Console is green — cargo, fuel and shield are on the board.'
+      const pool = first ? GREETINGS_ABOARD : GREETINGS_RETURN
+      const text = pool[Math.floor(Math.random() * pool.length)]
       setPipLines((lines) => [...lines, { from: 'pip', text }])
       speakPip(text)
     }
@@ -317,7 +374,7 @@ export function StarlanceGame() {
     setPipLines((lines) => [...lines, { from: 'pilot', text }])
     setQuestion('')
     try {
-      const response = await fetch('/api/pip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text, planet: currentPlanet, mode }) })
+      const response = await fetch('/api/pip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text, planet: currentPlanet, mode, telemetry: { fuel: Math.ceil(fuel), shield, rock, crystal, holdValue, rings, distanceKm: distances[currentPlanet] }, history: pipLines.slice(-6) }) })
       const data = await response.json()
       setPipLines((lines) => [...lines, { from: 'pip', text: data.reply }])
       speakPip(data.reply as string)
