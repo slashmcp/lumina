@@ -432,8 +432,22 @@ export function GameCanvas() {
 
     if (mode === 'SURFACE') {
       const state = useGameStore.getState()
-      scene.background = new THREE.Color(0x0a111e)
-      scene.fog = new THREE.FogExp2(0x0a111e, 0.010)
+      // Per-planet surface backdrop (Will, 2026-11-29): the region
+      // you are standing in, behind the 3D terrain and the HUD,
+      // with the fog tinted to match it.
+      const SURFACE_VIEWS: Record<string, { img: string; fog: number }> = {
+        'Lyra Prime': { img: '/surface-lyra.jpg', fog: 0x1e130a },
+        'Kestrel Reach': { img: '/surface-kestrel.jpg', fog: 0x0d1a24 },
+        'Vela Drift': { img: '/surface-vela.jpg', fog: 0x1c1810 },
+        'Orison': { img: '/surface-orison.jpg', fog: 0x160e22 },
+      }
+      const view = SURFACE_VIEWS[state.currentPlanet] ?? SURFACE_VIEWS['Lyra Prime']
+      scene.background = new THREE.Color(view.fog)
+      scene.fog = new THREE.FogExp2(view.fog, 0.010)
+      new THREE.TextureLoader().load(view.img, (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace
+        scene.background = tex
+      })
       camera.position.set(0, 2.7, 8.2)
       camera.lookAt(0, 1.15, 0)
 

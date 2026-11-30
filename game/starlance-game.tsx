@@ -8,12 +8,15 @@ import { flightInput } from './input'
 import { gameAudio } from './audio'
 
 // The view through the cabin window, per planet (Will, 2026-11-29):
-// the dashboard stays the same, the world outside changes.
+// the dashboard stays the same, the world outside changes. You are
+// on the ground when you are in the cabin, so the window shows the
+// planet's surface region — the same vista that backs the surface
+// HUD. (The orbital views, /window-*.jpg, are kept for later use.)
 const PLANET_VIEWS: Record<PlanetName, string> = {
-  'Lyra Prime': '/window-lyra.jpg',
-  'Kestrel Reach': '/window-kestrel.jpg',
-  'Vela Drift': '/window-vela.jpg',
-  'Orison': '/window-orison.jpg',
+  'Lyra Prime': '/surface-lyra.jpg',
+  'Kestrel Reach': '/surface-kestrel.jpg',
+  'Vela Drift': '/surface-vela.jpg',
+  'Orison': '/surface-orison.jpg',
 }
 
 type PipLine = { from: 'pip' | 'pilot'; text: string }
