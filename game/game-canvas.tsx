@@ -157,23 +157,35 @@ function buildShip(flame: boolean): { group: THREE.Group; flame: THREE.Mesh | nu
   const nose = new THREE.Mesh(new THREE.LatheGeometry(ogivePts, 28), steel)
   group.add(nose)
 
-  // Windward heat tiles: a dark sector shell on the belly (local
-  // -Z), standing just proud of the hull like the big ship's hexes.
+  // Windward heat tiles (verified against the real ship, Will,
+  // 2026-11-30): ONE whole side is black tile — nose to skirt —
+  // and the other side is bare steel with the windows. The tiled
+  // side is local +Z: in flight attitude that is the side the
+  // chase camera sees, the way the real ship belly-flops toward
+  // you. Hull sector + a matching sector lathed over the ogive.
+  const tileMat = new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.92, metalness: 0.08 })
   const tileFlank = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.608, 0.608, 3.3, 12, 1, true, Math.PI - 0.95, 1.9),
-    new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.92, metalness: 0.08 }),
+    new THREE.CylinderGeometry(0.608, 0.608, 3.3, 12, 1, true, -0.95, 1.9),
+    tileMat,
   )
   group.add(tileFlank)
+  const noseTiles = new THREE.Mesh(
+    new THREE.LatheGeometry(ogivePts.map((p) => new THREE.Vector2(p.x + 0.008, p.y)), 12, -0.95, 1.9),
+    tileMat,
+  )
+  group.add(noseTiles)
 
+  // Windows live on the leeward (bare steel) side only — a partial
+  // band on local -Z, not a ring around the whole hull.
   const windowBand = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.615, 0.615, 0.3, 28),
+    new THREE.CylinderGeometry(0.615, 0.615, 0.3, 12, 1, true, Math.PI - 0.65, 1.3),
     new THREE.MeshStandardMaterial({ color: 0x16222d, metalness: 0.6, roughness: 0.18, emissive: 0x0d2b36, emissiveIntensity: 0.7 }),
   )
   windowBand.position.y = 1.45
   group.add(windowBand)
 
   // Suit-orange accent band under the windows — the Wayfarer's livery.
-  const accent = new THREE.Mesh(new THREE.CylinderGeometry(0.618, 0.618, 0.13, 28), accentMat)
+  const accent = new THREE.Mesh(new THREE.CylinderGeometry(0.618, 0.618, 0.13, 12, 1, true, Math.PI - 0.65, 1.3), accentMat)
   accent.position.y = 1.12
   group.add(accent)
 
@@ -183,11 +195,18 @@ function buildShip(flame: boolean): { group: THREE.Group; flame: THREE.Mesh | nu
     const fwd = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.55, 0.06), darkMetal)
     fwd.position.set(s * 0.82, 2.3, 0)
     fwd.rotation.z = -s * 0.12
+    // The flaps are tiled on their windward faces too (real ship).
+    const fwdTiles = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.51, 0.014), tileMat)
+    fwdTiles.position.z = 0.038
+    fwd.add(fwdTiles)
     group.add(fwd)
     const aft = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.0, 0.07), darkMetal)
     aft.position.set(s * 0.92, -1.5, 0)
     aft.rotation.z = -s * 0.16
     aft.rotation.x = 0.1
+    const aftTiles = new THREE.Mesh(new THREE.BoxGeometry(0.81, 0.96, 0.014), tileMat)
+    aftTiles.position.z = 0.048
+    aft.add(aftTiles)
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.87, 0.2, 0.075), accentMat)
     stripe.position.y = -0.32
     aft.add(stripe)
