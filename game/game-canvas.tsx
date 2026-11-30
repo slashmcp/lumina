@@ -139,41 +139,78 @@ function buildShip(flame: boolean): { group: THREE.Group; flame: THREE.Mesh | nu
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x3a4149, metalness: 0.85, roughness: 0.45 })
   const accentMat = new THREE.MeshStandardMaterial({ color: 0xd8542e, metalness: 0.4, roughness: 0.5, emissive: 0x903312, emissiveIntensity: 0.35 })
 
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.63, 3.4, 28), steel)
+  // A true Starship silhouette (Will, 2026-11-30 — the aft pass):
+  // constant-diameter hull, a long ogive nose instead of a cone,
+  // the black heat-tile flank on the belly, two forward flaps and
+  // two big aft flaps in ONE plane, an engine skirt, and the full
+  // Raptor cluster — three sea-level bells in a triangle inside
+  // three big vacuum bells. From the chase camera the aft IS the
+  // ship: skirt, six bells, flaps.
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 3.4, 28), steel)
   group.add(body)
 
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.15, 28), steel)
-  nose.position.y = 2.27
+  const ogivePts: THREE.Vector2[] = []
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12
+    ogivePts.push(new THREE.Vector2(Math.max(0.001, 0.6 * Math.pow(Math.cos(t * Math.PI * 0.5), 0.62)), 1.7 + t * 1.75))
+  }
+  const nose = new THREE.Mesh(new THREE.LatheGeometry(ogivePts, 28), steel)
   group.add(nose)
 
+  // Windward heat tiles: a dark sector shell on the belly (local
+  // -Z), standing just proud of the hull like the big ship's hexes.
+  const tileFlank = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.608, 0.608, 3.3, 12, 1, true, Math.PI - 0.95, 1.9),
+    new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.92, metalness: 0.08 }),
+  )
+  group.add(tileFlank)
+
   const windowBand = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.565, 0.565, 0.3, 28),
+    new THREE.CylinderGeometry(0.615, 0.615, 0.3, 28),
     new THREE.MeshStandardMaterial({ color: 0x16222d, metalness: 0.6, roughness: 0.18, emissive: 0x0d2b36, emissiveIntensity: 0.7 }),
   )
   windowBand.position.y = 1.45
   group.add(windowBand)
 
   // Suit-orange accent band under the windows — the Wayfarer's livery.
-  const accent = new THREE.Mesh(new THREE.CylinderGeometry(0.568, 0.568, 0.13, 28), accentMat)
+  const accent = new THREE.Mesh(new THREE.CylinderGeometry(0.618, 0.618, 0.13, 28), accentMat)
   accent.position.y = 1.12
   group.add(accent)
 
-  for (let i = 0; i < 3; i++) {
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.05, 0.6), darkMetal)
-    const angle = (i / 3) * Math.PI * 2
-    fin.position.set(Math.sin(angle) * 0.72, -1.55, Math.cos(angle) * 0.72)
-    fin.rotation.y = angle
-    fin.rotation.z = Math.sin(angle) * 0.18
-    fin.rotation.x = -Math.cos(angle) * 0.18
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.3, 0.62), accentMat)
-    stripe.position.y = -0.3
-    fin.add(stripe)
-    group.add(fin)
+  // Flaps in one plane, like the real ship: small forward flaps up
+  // by the nose, big aft flaps at the skirt, slightly deflected.
+  for (const s of [-1, 1]) {
+    const fwd = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.55, 0.06), darkMetal)
+    fwd.position.set(s * 0.82, 2.3, 0)
+    fwd.rotation.z = -s * 0.12
+    group.add(fwd)
+    const aft = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.0, 0.07), darkMetal)
+    aft.position.set(s * 0.92, -1.5, 0)
+    aft.rotation.z = -s * 0.16
+    aft.rotation.x = 0.1
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.87, 0.2, 0.075), accentMat)
+    stripe.position.y = -0.32
+    aft.add(stripe)
+    group.add(aft)
   }
 
-  const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.46, 0.5, 20), darkMetal)
-  bell.position.y = -1.9
-  group.add(bell)
+  // Engine skirt and the Raptor cluster: three sea-level bells in
+  // a triangle, three vacuum bells around them, exits near one
+  // plane. Bells are open shells, dark inside and out.
+  const bellMat = new THREE.MeshStandardMaterial({ color: 0x2c3138, metalness: 0.9, roughness: 0.35, side: THREE.DoubleSide })
+  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.68, 0.55, 28), darkMetal)
+  skirt.position.y = -1.85
+  group.add(skirt)
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI / 2
+    const sl = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.17, 0.36, 14, 1, true), bellMat)
+    sl.position.set(Math.sin(a) * 0.17, -2.2, Math.cos(a) * 0.17)
+    group.add(sl)
+    const a2 = a + Math.PI / 3
+    const vac = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.33, 0.6, 18, 1, true), bellMat)
+    vac.position.set(Math.sin(a2) * 0.4, -2.25, Math.cos(a2) * 0.4)
+    group.add(vac)
+  }
 
   // Cold-gas RCS blocks, nose and tail quads. Maneuvering is RCS work;
   // the main bell burns at blastoff and nowhere else.
@@ -190,25 +227,29 @@ function buildShip(flame: boolean): { group: THREE.Group; flame: THREE.Mesh | nu
   // Nav lights (port red, starboard green), a whip antenna, and the
   // idle glow inside the engine bell.
   const port = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), new THREE.MeshBasicMaterial({ color: 0xff3524 }))
-  port.position.set(-0.66, 0.2, 0)
+  port.position.set(-1.38, -1.5, 0)
   group.add(port)
   const starboard = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), new THREE.MeshBasicMaterial({ color: 0x2aff66 }))
-  starboard.position.set(0.66, 0.2, 0)
+  starboard.position.set(1.38, -1.5, 0)
   group.add(starboard)
   const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.75, 6), darkMetal)
-  antenna.position.set(0.34, 2.75, 0)
+  antenna.position.set(0.18, 3.0, 0)
   antenna.rotation.z = -0.25
   group.add(antenna)
   const antennaTip = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), new THREE.MeshBasicMaterial({ color: 0xf2f7fa }))
-  antennaTip.position.set(0.43, 3.12, 0)
+  antennaTip.position.set(0.27, 3.35, 0)
   group.add(antennaTip)
-  const bellGlow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.24, 20),
-    new THREE.MeshBasicMaterial({ color: 0x9fd8ef, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
-  )
-  bellGlow.rotation.x = Math.PI / 2
-  bellGlow.position.y = -2.13
-  group.add(bellGlow)
+  // Idle glow inside each sea-level bell throat.
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI / 2
+    const bellGlow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.11, 14),
+      new THREE.MeshBasicMaterial({ color: 0x9fd8ef, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }),
+    )
+    bellGlow.rotation.x = Math.PI / 2
+    bellGlow.position.set(Math.sin(a) * 0.17, -2.39, Math.cos(a) * 0.17)
+    group.add(bellGlow)
+  }
 
   let flameMesh: THREE.Mesh | null = null
   if (flame) {
@@ -217,10 +258,10 @@ function buildShip(flame: boolean): { group: THREE.Group; flame: THREE.Mesh | nu
       new THREE.MeshBasicMaterial({ color: 0x86dcf5, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }),
     )
     flameMesh.rotation.x = Math.PI
-    flameMesh.position.y = -2.95
+    flameMesh.position.y = -3.4
     group.add(flameMesh)
     const glow = new THREE.PointLight(0x66ccee, 12, 9)
-    glow.position.y = -2.4
+    glow.position.y = -2.85
     group.add(glow)
   }
   return { group, flame: flameMesh }
@@ -343,15 +384,35 @@ function buildStarship(): THREE.Group {
     })
     g.add(tiles)
   }
+  // The same aft truth as the flight ship (Will, 2026-11-30): an
+  // engine skirt, two aft flaps and two forward flaps in one plane,
+  // and six bells — three sea-level Raptors in a triangle inside
+  // three big vacuum bells.
+  const bellMat = new THREE.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.35, metalness: 0.9, side: THREE.DoubleSide })
+  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.14, R + 0.2, 1.6, 28), darkSteel)
+  skirt.position.y = baseY + 0.5
+  g.add(skirt)
+  for (const a of [Math.PI / 2, Math.PI * 1.5]) {
+    const aft = new THREE.Mesh(new THREE.BoxGeometry(0.16, 5.4, 3.1), darkSteel)
+    aft.position.set(Math.sin(a) * (R + 1.05), baseY + 2.1, Math.cos(a) * (R + 1.05))
+    aft.rotation.y = a
+    aft.rotation.z = -Math.sin(a) * 0.1
+    g.add(aft)
+    const fwd = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.2, 2.0), darkSteel)
+    fwd.position.set(Math.sin(a) * (R + 0.55), baseY + bodyH - 2.4, Math.cos(a) * (R + 0.55))
+    fwd.rotation.y = a
+    fwd.rotation.z = -Math.sin(a) * 0.1
+    g.add(fwd)
+  }
   for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2 + 0.5
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 5.6, 2.2), darkSteel)
-    fin.position.set(Math.sin(a) * (R + 0.55), baseY + 2.2, Math.cos(a) * (R + 0.55))
-    fin.rotation.y = a
-    g.add(fin)
-    const bellM = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.55, 0.9, 14, 1, true), darkSteel)
-    bellM.position.set(Math.sin(a) * 1.05, baseY - 0.4, Math.cos(a) * 1.05)
-    g.add(bellM)
+    const a = (i / 3) * Math.PI * 2 + Math.PI / 2
+    const sl = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.62, 1.05, 14, 1, true), bellMat)
+    sl.position.set(Math.sin(a) * 0.55, baseY - 0.55, Math.cos(a) * 0.55)
+    g.add(sl)
+    const a2 = a + Math.PI / 3
+    const vac = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.18, 1.8, 18, 1, true), bellMat)
+    vac.position.set(Math.sin(a2) * 1.35, baseY - 0.8, Math.cos(a2) * 1.35)
+    g.add(vac)
   }
   const up = new THREE.Vector3(0, 1, 0)
   for (let i = 0; i < 3; i++) {
