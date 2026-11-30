@@ -45,6 +45,12 @@ class GameAudio {
   }
 
   setMode(mode: string) {
+    // Blastoff gets its rocket the moment LAUNCH starts — before the
+    // ambience early-return below, since LAUNCH shares the ship bed.
+    if (mode === 'LAUNCH') {
+      this.unlock()
+      this.rocket()
+    }
     const next: Ambience = mode === 'SHIP' || mode === 'TITLE' || mode === 'LAUNCH' || mode === 'FLIGHT'
       ? 'ship'
       : mode === 'SURFACE' ? 'surface' : 'none'
@@ -477,6 +483,63 @@ class GameAudio {
     clunk.connect(cg).connect(this.master!)
     clunk.start(t + 0.52)
     clunk.stop(t + 0.7)
+  }
+
+  rocket() {
+    if (!this.ctx || !this.out()) return
+    const ctx = this.ctx
+    const t = ctx.currentTime
+    // Blastoff (Will, 2026-11-29): it has to SOUND like a rocket.
+    // Brown-noise roar through a lowpass that tears open as the
+    // engines light, a band-passed crackle layer on top, and a sub
+    // rumble you feel more than hear — six seconds, swelling then
+    // receding as the ship climbs away.
+    const roar = this.noiseSource()
+    const lp = ctx.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.setValueAtTime(240, t)
+    lp.frequency.exponentialRampToValueAtTime(2600, t + 2.2)
+    lp.frequency.exponentialRampToValueAtTime(700, t + 6.0)
+    const rg = ctx.createGain()
+    rg.gain.setValueAtTime(0.0001, t)
+    rg.gain.exponentialRampToValueAtTime(0.5, t + 0.4)
+    rg.gain.setValueAtTime(0.5, t + 2.4)
+    rg.gain.exponentialRampToValueAtTime(0.0001, t + 6.2)
+    const jitter = ctx.createOscillator()
+    jitter.type = 'sine'
+    jitter.frequency.value = 13
+    const jg = ctx.createGain()
+    jg.gain.value = 0.05
+    jitter.connect(jg).connect(rg.gain)
+    roar.connect(lp).connect(rg).connect(this.master!)
+    roar.start(t)
+    roar.stop(t + 6.4)
+    jitter.start(t)
+    jitter.stop(t + 6.4)
+    const crackle = this.noiseSource()
+    const bp = ctx.createBiquadFilter()
+    bp.type = 'bandpass'
+    bp.frequency.setValueAtTime(850, t)
+    bp.frequency.exponentialRampToValueAtTime(1400, t + 1.8)
+    bp.Q.value = 0.8
+    const cg2 = ctx.createGain()
+    cg2.gain.setValueAtTime(0.0001, t)
+    cg2.gain.exponentialRampToValueAtTime(0.1, t + 0.5)
+    cg2.gain.exponentialRampToValueAtTime(0.0001, t + 4.6)
+    crackle.connect(bp).connect(cg2).connect(this.master!)
+    crackle.start(t)
+    crackle.stop(t + 4.8)
+    const sub = ctx.createOscillator()
+    sub.type = 'sine'
+    sub.frequency.setValueAtTime(38, t)
+    sub.frequency.exponentialRampToValueAtTime(29, t + 5.5)
+    const sg2 = ctx.createGain()
+    sg2.gain.setValueAtTime(0.0001, t)
+    sg2.gain.exponentialRampToValueAtTime(0.3, t + 0.5)
+    sg2.gain.exponentialRampToValueAtTime(0.0001, t + 6.0)
+    sub.connect(sg2).connect(this.master!)
+    sub.start(t)
+    sub.stop(t + 6.2)
   }
 }
 

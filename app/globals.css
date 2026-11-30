@@ -232,3 +232,32 @@ button:focus-visible, input:focus-visible { outline: 2px solid #65e8ef; outline-
   .pip-bar { padding-left: 20px; padding-right: 20px; }
   .pip-bar-compose input { width: 170px; }
 }
+
+/* --- Hologram HUD (Will, 2026-11-29): the ship's real stats as a
+   projected holo display over the dashboard — live SVG gauges for
+   fuel and shield, glowing readouts for cargo and hold value. --- */
+.holo-hud { position: relative; margin: 4px 0 16px; padding: 14px 16px 12px; overflow: hidden; color: #aef4ff; background: radial-gradient(120% 130% at 50% 0%, rgba(64,224,255,.13), rgba(64,224,255,.04) 55%, transparent 78%); border-top: 1px solid rgba(125,243,255,.35); border-bottom: 1px solid rgba(125,243,255,.18); text-shadow: 0 0 6px rgba(94,226,233,.8), 0 0 22px rgba(94,226,233,.35); animation: holo-flicker 4.2s ease-in-out infinite; }
+.holo-hud::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(160,240,255,.05) 0 1px, transparent 1px 3px); }
+.holo-head { display: flex; justify-content: space-between; font-size: 7px; letter-spacing: .18em; color: rgba(174,244,255,.75); }
+.holo-live i { display: inline-block; width: 5px; height: 5px; margin-right: 5px; border-radius: 50%; background: #6de6c8; box-shadow: 0 0 8px #6de6c8; }
+.holo-main { display: flex; align-items: center; gap: 18px; margin-top: 10px; }
+.holo-gauge { position: relative; width: 84px; height: 84px; flex: 0 0 84px; }
+.gauge { width: 84px; height: 84px; transform: rotate(-90deg); filter: drop-shadow(0 0 6px rgba(94,226,233,.55)); }
+.gauge circle { fill: none; stroke-width: 5; }
+.gauge-track { stroke: rgba(125,243,255,.16); }
+.gauge-ticks { stroke: rgba(125,243,255,.28); stroke-width: 7; stroke-dasharray: 0.6 4.11; }
+.gauge-value { stroke: #67e8f9; stroke-linecap: round; stroke-dasharray: 188.5; transition: stroke-dashoffset .6s ease; }
+.gauge.shield .gauge-value { stroke: #93c5fd; }
+.gauge.critical .gauge-value { stroke: #ff7a5c; }
+.gauge-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.gauge-center strong { font-size: 19px; font-weight: 600; color: #eafcff; }
+.gauge-center strong small { font-size: 9px; color: rgba(174,244,255,.7); }
+.gauge-center span { font-size: 6.5px; letter-spacing: .22em; color: rgba(174,244,255,.75); }
+.holo-digits { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.holo-digits > div { display: flex; flex-direction: column; gap: 2px; }
+.holo-digits span { font-size: 7px; letter-spacing: .18em; color: rgba(174,244,255,.7); }
+.holo-digits strong { font-size: 21px; font-weight: 600; color: #eafcff; }
+.holo-hold { grid-column: 1 / -1; padding-top: 8px; border-top: 1px dashed rgba(125,243,255,.25); }
+.holo-hold strong { color: #ffe1a8; text-shadow: 0 0 6px rgba(255,190,90,.75), 0 0 22px rgba(255,190,90,.3); }
+.holo-hold small { font-size: 6.5px; letter-spacing: .16em; color: rgba(255,225,168,.65); }
+@keyframes holo-flicker { 0%, 100% { opacity: 1; } 92% { opacity: 1; } 93% { opacity: .86; } 94% { opacity: 1; } 96.5% { opacity: .93; } 97% { opacity: 1; } }

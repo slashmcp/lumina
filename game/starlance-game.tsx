@@ -372,15 +372,31 @@ export function StarlanceGame() {
       </div>
       <video src="/blastoff.mp4" preload="auto" muted playsInline style={{ display: 'none' }} aria-hidden="true" />
       <section className="ship-interior"><div className="section-kicker"><span /> CARGO & SYSTEMS</div><h2>Ship status</h2>
-        <div className="console-readout">
-          <div className="console-head"><span>WAYFARER OS · CONSOLE 03</span><span className="console-live"><i /> LIVE TELEMETRY</span></div>
-          <div className="console-grid">
-            <div><span>ROCK</span><strong>{rock}</strong></div>
-            <div><span>CRYSTAL</span><strong>{crystal}</strong></div>
-            <div><span>FUEL</span><strong>{Math.ceil(fuel)}<small>%</small></strong></div>
-            <div><span>SHIELD</span><strong>{shield}<small>%</small></strong></div>
+        <div className="holo-hud" aria-label="Ship status hologram">
+          <div className="holo-head"><span>WAYFARER OS · CONSOLE 03</span><span className="holo-live"><i /> LIVE TELEMETRY</span></div>
+          <div className="holo-main">
+            <div className="holo-gauge">
+              <svg viewBox="0 0 72 72" className={fuel < 25 ? 'gauge critical' : 'gauge'} aria-hidden="true">
+                <circle className="gauge-track" cx="36" cy="36" r="30" />
+                <circle className="gauge-ticks" cx="36" cy="36" r="30" />
+                <circle className="gauge-value" cx="36" cy="36" r="30" style={{ strokeDashoffset: 188.5 - (188.5 * Math.max(0, Math.min(100, fuel))) / 100 }} />
+              </svg>
+              <div className="gauge-center"><strong>{Math.ceil(fuel)}<small>%</small></strong><span>FUEL</span></div>
+            </div>
+            <div className="holo-gauge">
+              <svg viewBox="0 0 72 72" className="gauge shield" aria-hidden="true">
+                <circle className="gauge-track" cx="36" cy="36" r="30" />
+                <circle className="gauge-ticks" cx="36" cy="36" r="30" />
+                <circle className="gauge-value" cx="36" cy="36" r="30" style={{ strokeDashoffset: 188.5 - (188.5 * Math.max(0, Math.min(100, shield))) / 100 }} />
+              </svg>
+              <div className="gauge-center"><strong>{shield}<small>%</small></strong><span>SHIELD</span></div>
+            </div>
+            <div className="holo-digits">
+              <div><span>ROCK</span><strong>{rock}</strong></div>
+              <div><span>CRYSTAL</span><strong>{crystal}</strong></div>
+              <div className="holo-hold"><span>HOLD VALUE</span><strong>¢{holdValue.toLocaleString()}</strong><small>{rock + crystal} UNITS CARGO</small></div>
+            </div>
           </div>
-          <div className="console-hold"><span>HOLD VALUE</span><strong>¢{holdValue.toLocaleString()}</strong><small>{rock + crystal} UNITS CARGO</small></div>
         </div>
         <div className="ship-actions"><button className="conversion-button" onClick={() => { gameAudio.distill(); distillFuel() }} disabled={rock < 4 || fuel >= 100}><span className="conversion-icon"><Fuel size={18} /></span><span><strong>Distill fuel</strong><small>4 rock → +18% fuel</small></span><span className="convert-mark">↗</span></button><button className="conversion-button" onClick={() => { gameAudio.forge(); forgeWeapon() }} disabled={crystal < 2}><span className="conversion-icon amber"><Sparkles size={18} /></span><span><strong>Forge weapon</strong><small>2 crystal → +1 bomb <b>· {bombs} READY</b></small></span><span className="convert-mark">↗</span></button></div>
         <div className="ship-launch-row">
