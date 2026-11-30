@@ -232,7 +232,7 @@ export function StarlanceGame() {
   // Mic enable popup (Will, 2026-11-30): browsers only grant the
   // mic from an explicit prompt, so the game asks properly —
   // 'ask' offers the enable button, 'blocked' explains the un-block.
-  const [micPrompt, setMicPrompt] = useState<null | 'ask' | 'blocked' | 'chrome'>(null)
+  const [micPrompt, setMicPrompt] = useState<null | 'ask' | 'blocked' | 'chrome' | 'nopopup'>(null)
   const micDismissedRef = useRef(false)
   const [tiltOn, setTiltOn] = useState(false)
   // Title slideshow (Will, 2026-11-29): the inspiration photos, not a
@@ -490,9 +490,15 @@ export function StarlanceGame() {
       speakPip(text)
     } catch (e) {
       // A refusal in a real browser is a block; a missing-API style
-      // error means this browser can't do voice at all.
+      // error means this browser can't do voice at all. The tell for
+      // an in-app browser (Will, 2026-11-30: unblocked, still no
+      // popup): it refuses instantly and the permission state is
+      // STILL 'prompt' — no popup was ever shown to decide on.
       const name = (e as { name?: string })?.name ?? ''
-      setMicPrompt(name === 'NotAllowedError' ? 'blocked' : 'chrome')
+      if (name !== 'NotAllowedError') { setMicPrompt('chrome'); return }
+      let state = ''
+      try { state = (await navigator.permissions.query({ name: 'microphone' as PermissionName })).state } catch { /* ignore */ }
+      setMicPrompt(state === 'denied' ? 'blocked' : 'nopopup')
     }
   }
 
@@ -501,6 +507,8 @@ export function StarlanceGame() {
     // Environment check first: speech recognition only exists in
     // Chrome proper — in-app browsers and Samsung Internet can't
     // hear at all, and no permission popup will ever come there.
+    // ('; wv)' in the UA is an Android WebView — an app's browser.)
+    if (/; wv\)/.test(navigator.userAgent)) { setMicPrompt('chrome'); return }
     const hasSR = 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window
     if (!hasSR) { setMicPrompt('chrome'); return }
     // Permission gate: if the mic was never granted, don't fumble
@@ -682,6 +690,14 @@ export function StarlanceGame() {
           <div className="mic-popup-actions">
             <button className="primary-button" onClick={() => void enableMic()}><span>Enable mic</span><Mic size={16} /></button>
             <button className="mic-popup-skip" onClick={() => { micDismissedRef.current = true; setMicPrompt(null) }}>Not now</button>
+          </div>
+        </> : micPrompt === 'nopopup' ? <>
+          <strong>NO POPUP APPEARED</strong>
+          <p>The browser never showed its permission pop-up. That happens when the game runs inside another app's built-in browser — the pop-up only exists in the Chrome app itself.</p>
+          <div className="mic-popup-actions">
+            <a className="primary-button" href="intent://lumina-swart-six.vercel.app/#Intent;scheme=https;package=com.android.chrome;end"><span>Open in Chrome</span></a>
+            <button className="mic-popup-skip" onClick={() => void enableMic()}>Try again here</button>
+            <button className="mic-popup-skip" onClick={() => { micDismissedRef.current = true; setMicPrompt(null) }}>Keep typing instead</button>
           </div>
         </> : micPrompt === 'blocked' ? <>
           <strong>MIC BLOCKED</strong>
