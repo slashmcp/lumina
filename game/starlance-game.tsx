@@ -467,12 +467,13 @@ export function StarlanceGame() {
     } catch { /* Sorn stays silent; the pilot can still type to him */ }
   }
 
-  // Push-to-talk comms (Will, 2026-11-29): Chrome's speech
-  // recognition turns the pilot's voice into a message for whoever
-  // the bar is talking to — Pip or Sorn.
-  const startListening = () => {
-    if (listening) { recognitionRef.current?.stop(); return }
-    type Recog = { lang: string; interimResults: boolean; maxAlternatives: number; onresult: ((e: { results: { transcript: string }[][] }) => void) | null; onerror: (() => void) | null; onend: (() => void) | null; start: () => void; stop: () => void }
+  // Hold-to-talk comms (Will, 2026-11-30: press-and-hold, not
+  // tap-to-start — the tap version felt broken when it stopped on
+  // its own). The mic records only while the comm button is held;
+  // releasing it sends whatever was heard to Pip or Sorn.
+  const startComms = () => {
+    if (listening) return
+    type Recog = { lang: string; interimResults: boolean; maxAlternatives: number; onresult: ((e: { results: { transcript: string }[][] }) => void) | null; onerror: ((e: { error?: string }) => void) | null; onend: (() => void) | null; start: () => void; stop: () => void }
     const w = window as unknown as { SpeechRecognition?: new () => Recog; webkitSpeechRecognition?: new () => Recog }
     const SR = w.SpeechRecognition ?? w.webkitSpeechRecognition
     if (!SR) {
@@ -488,13 +489,23 @@ export function StarlanceGame() {
     rec.maxAlternatives = 1
     rec.onresult = (e) => {
       const transcript = e.results?.[0]?.[0]?.transcript ?? ''
-      setListening(false)
       if (transcript) void sendMessage(transcript)
     }
-    rec.onerror = () => setListening(false)
+    rec.onerror = (e) => {
+      setListening(false)
+      if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
+        const text = 'Comms can\'t hear you, Captain — the mic is blocked. Allow microphone access for this site, then hold the comm button again.'
+        setPipLines((lines) => [...lines, { from: 'pip', text }])
+        speakPip(text)
+      }
+    }
     rec.onend = () => setListening(false)
     setListening(true)
     try { rec.start() } catch { setListening(false) }
+  }
+  const stopComms = () => {
+    if (!listening) return
+    try { recognitionRef.current?.stop() } catch { /* already stopped */ }
   }
 
   // Leaving the surface ends the conversation with Sorn — the bar
@@ -626,7 +637,7 @@ export function StarlanceGame() {
       <form className="pip-bar-compose" onSubmit={(event) => { event.preventDefault(); void sendMessage() }}>
         <input aria-label={chatTarget === 'sorn' ? 'Message Sorn' : 'Message Pip'} placeholder={chatTarget === 'sorn' ? 'Speak to Sorn…' : 'Ask Pip…'} value={question} onChange={(event) => setQuestion(event.target.value)} />
         <button type="submit" aria-label="Send message" disabled={!question.trim()}><ArrowRight size={15} /></button>
-        <button type="button" className={`mic-button ${listening ? 'listening' : ''}`} aria-label="Voice comms — push to talk" onClick={startListening}><Mic size={15} /></button>
+        <button type="button" className={`mic-button ${listening ? 'listening' : ''}`} aria-label="Voice comms — hold to talk" onPointerDown={(e) => { e.preventDefault(); startComms() }} onPointerUp={stopComms} onPointerLeave={stopComms} onPointerCancel={stopComms} onContextMenu={(e) => e.preventDefault()}><Mic size={15} /></button>
       </form>
     </div>}
     {(mode === 'SHIP' || mode === 'SURFACE') && <button className="audio-toggle" onClick={toggleMute} aria-label={muted ? 'Unmute sound' : 'Mute sound'}>{muted ? <VolumeX size={17} /> : <Volume2 size={17} />}</button>}
