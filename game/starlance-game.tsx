@@ -91,7 +91,7 @@ function Stick({ side, input, label }: { side: 'left' | 'right'; input: { active
     input.active = false
     input.x = 0
     input.y = 0
-    if (baseRef.current) baseRef.current.style.opacity = '0'
+    if (baseRef.current) baseRef.current.style.opacity = ''
     if (knobRef.current) knobRef.current.style.transform = 'translate(-50%, -50%)'
   }
   return <div ref={zoneRef} data-stick={side} className={`stick-zone stick-${side}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onContextMenu={(event) => event.preventDefault()}>
@@ -165,6 +165,47 @@ export function StarlanceGame() {
   // Soundtrack follows the mode: ship bed inside, wind on the surface
   // (game/audio.ts — all synthesized, no audio files).
   useEffect(() => { gameAudio.setMode(mode) }, [mode])
+  // Keyboard controls (science-run fix, 2026-11-29): WASD and the
+  // arrow keys drive the left stick — steering in flight, walking on
+  // the surface — and Space jumps on the surface. Ignored while
+  // typing to Pip, so chatting never walks him around.
+  useEffect(() => {
+    const keys = new Set<string>()
+    const apply = () => {
+      const x = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0)
+      const y = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0)
+      flightInput.stickL.active = x !== 0 || y !== 0
+      flightInput.stickL.x = x
+      flightInput.stickL.y = y
+    }
+    const typing = () => {
+      const el = document.activeElement
+      return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+    }
+    const down = (e: KeyboardEvent) => {
+      if (typing()) return
+      const k = e.key.toLowerCase()
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault()
+      if (k === ' ') {
+        if (mode === 'SURFACE') { jump(); window.dispatchEvent(new CustomEvent('starlance:jump')) }
+        return
+      }
+      keys.add(k)
+      apply()
+    }
+    const up = (e: KeyboardEvent) => { keys.delete(e.key.toLowerCase()); apply() }
+    const blur = () => { keys.clear(); apply() }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', blur)
+      keys.clear()
+      apply()
+    }
+  }, [mode, jump])
   const toggleMute = () => {
     const next = !muted
     setMuted(next)
