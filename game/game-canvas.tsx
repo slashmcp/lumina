@@ -732,16 +732,46 @@ export function GameCanvas() {
           fa += (((i + sgm) * 23) % 10 - 5) / 9
         }
       }
-      const slabMat = new THREE.MeshStandardMaterial({ color: 0x9fd3e2, roughness: 0.3, metalness: 0.05, flatShading: true })
+      // Pressure plates, second take (Will, 2026-11-30: the box
+      // slabs "look egh" — big rectangles read as crates, not ice).
+      // Each plate is an irregular polygon extruded with a bevel:
+      // cracked-off edges, uneven outline, no two alike.
+      const slabMats = [
+        new THREE.MeshStandardMaterial({ color: 0x9fd3e2, roughness: 0.3, metalness: 0.05, flatShading: true }),
+        new THREE.MeshStandardMaterial({ color: 0x7fb8cc, roughness: 0.38, metalness: 0.05, flatShading: true }),
+      ]
+      const makePlate = (i: number, baseR: number) => {
+        const shape = new THREE.Shape()
+        const verts = 6 + (i % 3)
+        for (let v = 0; v < verts; v++) {
+          const va = (v / verts) * Math.PI * 2
+          const vr = baseR * (0.55 + (((i * 31 + v * 47) % 10) / 10) * 0.65)
+          const px = Math.cos(va) * vr
+          const py = Math.sin(va) * vr
+          if (v === 0) shape.moveTo(px, py)
+          else shape.lineTo(px, py)
+        }
+        shape.closePath()
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.13 + ((i * 19) % 10) / 55, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.07, bevelSegments: 1 })
+        geo.rotateX(-Math.PI / 2)
+        return new THREE.Mesh(geo, slabMats[i % 2])
+      }
       for (let i = 0; i < 12; i++) {
-        const slab = new THREE.Mesh(new THREE.BoxGeometry(1.4 + ((i * 19) % 10) / 6, 0.22, 0.9 + ((i * 23) % 10) / 9), slabMat)
         const a = i * 2.35 + 0.4
         const r = 9 + ((i * 43) % 24)
         const sx = Math.cos(a) * r
         const sz = Math.sin(a) * r - 2
-        slab.position.set(sx, groundHeight(sx, sz) + 0.1, sz)
-        slab.rotation.set(((i * 11) % 10) / 30 - 0.16, i * 1.31, ((i * 7) % 10) / 34 - 0.14)
-        scene.add(slab)
+        const plate = makePlate(i, 0.85 + ((i * 19) % 10) / 9)
+        plate.position.set(sx, groundHeight(sx, sz) + 0.08, sz)
+        plate.rotation.set(((i * 11) % 10) / 30 - 0.16, i * 1.31, ((i * 7) % 10) / 34 - 0.14)
+        scene.add(plate)
+        // A smaller broken-off companion plate beside the big ones.
+        if (i % 3 === 0) {
+          const chip = makePlate(i + 40, 0.4 + ((i * 13) % 10) / 22)
+          chip.position.set(sx + 1.3, groundHeight(sx + 1.3, sz + 0.6) + 0.06, sz + 0.6)
+          chip.rotation.set(0.1, i * 2.3, -0.08)
+          scene.add(chip)
+        }
       }
       const sparkCount = 240
       const sparkPos = new Float32Array(sparkCount * 3)
