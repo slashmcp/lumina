@@ -7,10 +7,11 @@ import { NextResponse } from 'next/server'
 // to the device voice, so comms never break.
 const SARAH = 'EXAVITQu4vr4xnSDxMaL'
 
-// Sorn's voice: a deep stock character voice (George) unless
-// ELEVENLABS_SORN_VOICE_ID overrides it — the alien should not
-// sound like the ship.
-const SORN = 'JBFqnCBsd6RMkjVDRZzb'
+// Sorn's voice (Will, 2026-11-30): George read as British, and a
+// four-eyed alien should not sound like a BBC narrator — Clyde is
+// a gruff American character voice, run loose and boosted below
+// for a monster-ish growl. ELEVENLABS_SORN_VOICE_ID still overrides.
+const SORN = '2EiwWnXFnvU5JabPnv8n'
 
 export async function POST(request: Request) {
   const key = process.env.ELEVENLABS_API_KEY
@@ -19,7 +20,8 @@ export async function POST(request: Request) {
   const text = typeof body.text === 'string' ? body.text.trim().slice(0, 300) : ''
   if (!text) return new NextResponse(null, { status: 400 })
   try {
-    const voiceId = body.voice === 'sorn'
+    const isSorn = body.voice === 'sorn'
+    const voiceId = isSorn
       ? (process.env.ELEVENLABS_SORN_VOICE_ID || SORN)
       : (process.env.ELEVENLABS_VOICE_ID || SARAH)
     const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
@@ -28,7 +30,11 @@ export async function POST(request: Request) {
       body: JSON.stringify({
         text,
         model_id: 'eleven_flash_v2_5',
-        voice_settings: { stability: 0.5, similarity_boost: 0.75 },
+        // Sorn runs loose and boosted — lower stability and some
+        // style so the growl has rough edges. Pip stays clean.
+        voice_settings: isSorn
+          ? { stability: 0.32, similarity_boost: 0.8, style: 0.55, use_speaker_boost: true }
+          : { stability: 0.5, similarity_boost: 0.75 },
       }),
       signal: AbortSignal.timeout(12000),
     })
