@@ -71,27 +71,48 @@ const VOICE_CLIPS: Record<string, string> = {
 }
 
 let pipClip: HTMLAudioElement | null = null
+const cloudVoiceCache = new Map<string, string>()
+
+function playPipAudio(src: string) {
+  window.speechSynthesis?.cancel()
+  if (pipClip) { pipClip.pause(); pipClip = null }
+  pipClip = new Audio(src)
+  void pipClip.play().catch(() => {})
+}
+
+// Live replies (not in the scripted book) go to the cloud voice —
+// ElevenLabs Sarah via /api/voice — and only drop to the device
+// voice when no cloud key is configured or the call fails.
+async function speakPipCloud(text: string, fallback: () => void) {
+  try {
+    const cached = cloudVoiceCache.get(text)
+    if (cached) { playPipAudio(cached); return }
+    const res = await fetch('/api/voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })
+    if (!res.ok) { fallback(); return }
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    cloudVoiceCache.set(text, url)
+    playPipAudio(url)
+  } catch { fallback() }
+}
 
 function speakPip(text: string) {
   try {
     const clip = VOICE_CLIPS[text]
-    if (clip) {
-      window.speechSynthesis?.cancel()
-      if (pipClip) { pipClip.pause(); pipClip = null }
-      pipClip = new Audio(clip)
-      void pipClip.play().catch(() => {})
-      return
+    if (clip) { playPipAudio(clip); return }
+    const synthSpeak = () => {
+      const synth = window.speechSynthesis
+      if (!synth) return
+      synth.cancel()
+      const utterance = new SpeechSynthesisUtterance(text)
+      utterance.pitch = 1.3
+      utterance.rate = 1.03
+      const voices = synth.getVoices()
+      const voice = voices.find((v) => v.lang.startsWith('en') && /female|zira|samantha|google us english/i.test(v.name)) ?? voices.find((v) => v.lang.startsWith('en'))
+      if (voice) utterance.voice = voice
+      synth.speak(utterance)
     }
-    const synth = window.speechSynthesis
-    if (!synth) return
-    synth.cancel()
-    const utterance = new SpeechSynthesisUtterance(text)
-    utterance.pitch = 1.3
-    utterance.rate = 1.03
-    const voices = synth.getVoices()
-    const voice = voices.find((v) => v.lang.startsWith('en') && /female|zira|samantha|google us english/i.test(v.name)) ?? voices.find((v) => v.lang.startsWith('en'))
-    if (voice) utterance.voice = voice
-    synth.speak(utterance)
+    void speakPipCloud(text, synthSpeak)
   } catch { /* no TTS on this device — the text still shows in chat */ }
 }
 
