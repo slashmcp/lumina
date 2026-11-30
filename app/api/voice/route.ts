@@ -8,10 +8,11 @@ import { NextResponse } from 'next/server'
 const SARAH = 'EXAVITQu4vr4xnSDxMaL'
 
 // Sorn's voice (Will, 2026-11-30): George read as British, and a
-// four-eyed alien should not sound like a BBC narrator — Clyde is
-// a gruff American character voice, run loose and boosted below
-// for a monster-ish growl. ELEVENLABS_SORN_VOICE_ID still overrides.
-const SORN = '2EiwWnXFnvU5JabPnv8n'
+// four-eyed alien should not sound like a BBC narrator — Adam is
+// the deep American voice, run loose and boosted below for a
+// monster-ish growl. (Clyde's ID 502'd on this account — not in
+// its library.) ELEVENLABS_SORN_VOICE_ID still overrides.
+const SORN = 'pNInz6obpgDQGcFmaJgB'
 
 export async function POST(request: Request) {
   const key = process.env.ELEVENLABS_API_KEY
