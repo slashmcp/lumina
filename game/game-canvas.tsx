@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { useGameStore, type PlanetName } from './store'
-import { flightInput } from './input'
+import { flightInput, surfaceState } from './input'
 import { gameAudio } from './audio'
 
 // Planet identity colors carried over from Starlance v1.
@@ -952,6 +952,8 @@ export function GameCanvas() {
           if (s.mesh.position.y < gy) { s.mesh.position.y = gy; s.vel.y *= -0.35; s.vel.x *= 0.7; s.vel.z *= 0.7 }
           if (nowMs > s.dieAt) { scene.remove(s.mesh); shards.splice(i, 1) }
         }
+        surfaceState.pilotX = pilot.position.x
+        surfaceState.pilotZ = pilot.position.z
         if (sorn) {
           sorn.position.y = groundHeight(sorn.position.x, sorn.position.z) + Math.abs(Math.sin(t * 0.8)) * 0.04
           const sdx = pilot.position.x - sorn.position.x

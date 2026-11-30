@@ -7,14 +7,21 @@ import { NextResponse } from 'next/server'
 // to the device voice, so comms never break.
 const SARAH = 'EXAVITQu4vr4xnSDxMaL'
 
+// Sorn's voice: a deep stock character voice (George) unless
+// ELEVENLABS_SORN_VOICE_ID overrides it — the alien should not
+// sound like the ship.
+const SORN = 'JBFqnCBsd6RMkjVDRZzb'
+
 export async function POST(request: Request) {
   const key = process.env.ELEVENLABS_API_KEY
   if (!key) return new NextResponse(null, { status: 503 })
-  const body = await request.json().catch(() => ({})) as { text?: string }
+  const body = await request.json().catch(() => ({})) as { text?: string; voice?: string }
   const text = typeof body.text === 'string' ? body.text.trim().slice(0, 300) : ''
   if (!text) return new NextResponse(null, { status: 400 })
   try {
-    const voiceId = process.env.ELEVENLABS_VOICE_ID || SARAH
+    const voiceId = body.voice === 'sorn'
+      ? (process.env.ELEVENLABS_SORN_VOICE_ID || SORN)
+      : (process.env.ELEVENLABS_VOICE_ID || SARAH)
     const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
       method: 'POST',
       headers: { 'xi-api-key': key, 'content-type': 'application/json', accept: 'audio/mpeg' },

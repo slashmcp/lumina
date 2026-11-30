@@ -1,10 +1,10 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, CircleHelp, Compass, Fuel, Gauge, Gem, MessageCircle, Moon, Mountain, Package, Pickaxe, Radio, Rocket, Shield, Sparkles, Sun, Volume2, VolumeX } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, CircleHelp, Compass, Fuel, Gauge, Gem, MessageCircle, Mic, Moon, Mountain, Package, Pickaxe, Radio, Rocket, Shield, Sparkles, Sun, Volume2, VolumeX } from 'lucide-react'
 import { GameCanvas } from './game-canvas'
 import { PLANETS, useGameStore, type PlanetName } from './store'
-import { flightInput } from './input'
+import { flightInput, surfaceState } from './input'
 import { gameAudio } from './audio'
 
 // The cabin, per planet (Will, 2026-11-29): four full cabin images
@@ -18,7 +18,7 @@ const PLANET_VIEWS: Record<PlanetName, string> = {
   'Orison': '/cabin-orison.jpg',
 }
 
-type PipLine = { from: 'pip' | 'pilot'; text: string }
+type PipLine = { from: 'pip' | 'pilot' | 'sorn'; text: string }
 
 // Pip's voice (Will, 2026-11-29): her lines are spoken aloud with the
 // device's built-in text-to-speech — no service, no key, works offline.
@@ -81,19 +81,41 @@ function playPipAudio(src: string) {
 }
 
 // Live replies (not in the scripted book) go to the cloud voice —
-// ElevenLabs Sarah via /api/voice — and only drop to the device
-// voice when no cloud key is configured or the call fails.
-async function speakPipCloud(text: string, fallback: () => void) {
+// ElevenLabs via /api/voice (Sarah for Pip, a deep character voice
+// for Sorn) — and only drop to the device voice when no cloud key
+// is configured or the call fails.
+async function speakPipCloud(text: string, fallback: () => void, voice: 'pip' | 'sorn' = 'pip') {
   try {
-    const cached = cloudVoiceCache.get(text)
+    const cacheKey = `${voice}:${text}`
+    const cached = cloudVoiceCache.get(cacheKey)
     if (cached) { playPipAudio(cached); return }
-    const res = await fetch('/api/voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })
+    const res = await fetch('/api/voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice }) })
     if (!res.ok) { fallback(); return }
     const blob = await res.blob()
     const url = URL.createObjectURL(blob)
-    cloudVoiceCache.set(text, url)
+    cloudVoiceCache.set(cacheKey, url)
     playPipAudio(url)
   } catch { fallback() }
+}
+
+// Sorn, the native — he speaks too (Will, 2026-11-29): a deep
+// ElevenLabs character voice, device voice pitched low as fallback.
+function speakSorn(text: string) {
+  try {
+    const synthSpeak = () => {
+      const synth = window.speechSynthesis
+      if (!synth) return
+      synth.cancel()
+      const utterance = new SpeechSynthesisUtterance(text)
+      utterance.pitch = 0.6
+      utterance.rate = 0.9
+      const voices = synth.getVoices()
+      const voice = voices.find((v) => v.lang.startsWith('en') && /male|david|daniel|google uk english male/i.test(v.name)) ?? voices.find((v) => v.lang.startsWith('en'))
+      if (voice) utterance.voice = voice
+      synth.speak(utterance)
+    }
+    void speakPipCloud(text, synthSpeak, 'sorn')
+  } catch { /* no TTS on this device — the text still shows in chat */ }
 }
 
 function speakPip(text: string) {
@@ -201,6 +223,12 @@ export function StarlanceGame() {
   const restart = useGameStore((state) => state.restart)
   const [question, setQuestion] = useState('')
   const [pipLines, setPipLines] = useState<PipLine[]>([{ from: 'pip', text: 'Flight systems nominal. Where should we point this thing?' }])
+  // The bottom bar talks to Pip — or to Sorn, once the pilot walks
+  // up and says hello (Will, 2026-11-29). Voice comms: the mic
+  // transcribes the pilot's speech straight into the same send path.
+  const [chatTarget, setChatTarget] = useState<'pip' | 'sorn'>('pip')
+  const [listening, setListening] = useState(false)
+  const recognitionRef = useRef<{ stop: () => void } | null>(null)
   const [tiltOn, setTiltOn] = useState(false)
   // Title slideshow (Will, 2026-11-29): the inspiration photos, not a
   // single cover image — key art, the Starship reference, the pilot,
@@ -389,11 +417,24 @@ export function StarlanceGame() {
   }, [addYield])
 
   const setSteering = (value: number) => window.dispatchEvent(new CustomEvent('starlance:steer', { detail: value }))
-  const sendMessage = async () => {
-    const text = question.trim()
+  const sendMessage = async (override?: string) => {
+    const text = (override ?? question).trim()
     if (!text) return
     setPipLines((lines) => [...lines, { from: 'pilot', text }])
     setQuestion('')
+    if (chatTarget === 'sorn') {
+      try {
+        const response = await fetch('/api/sorn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text, planet: currentPlanet, telemetry: { fuel: Math.ceil(fuel), rock, crystal, holdValue }, history: pipLines.filter((l) => l.from !== 'pip').slice(-6) }) })
+        const data = await response.json()
+        setPipLines((lines) => [...lines, { from: 'sorn', text: data.reply }])
+        speakSorn(data.reply as string)
+      } catch {
+        const reply = 'The wind takes my words, sky-miner. Again.'
+        setPipLines((lines) => [...lines, { from: 'sorn', text: reply }])
+        speakSorn(reply)
+      }
+      return
+    }
     try {
       const response = await fetch('/api/pip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text, planet: currentPlanet, mode, telemetry: { fuel: Math.ceil(fuel), shield, rock, crystal, holdValue, rings, distanceKm: distances[currentPlanet] }, history: pipLines.slice(-6) }) })
       const data = await response.json()
@@ -405,6 +446,60 @@ export function StarlanceGame() {
       speakPip(reply)
     }
   }
+
+  // Walk-up talk with Sorn (Will, 2026-11-29): he keeps by the ship,
+  // so the pilot has to be near him — Pip relays the brush-off when
+  // he's too far away to hear.
+  const talkToSorn = async () => {
+    const d = Math.hypot(surfaceState.pilotX - surfaceState.sornX, surfaceState.pilotZ - surfaceState.sornZ)
+    if (d > 14) {
+      const text = 'Sorn is too far to hear you, Captain — he keeps by the ship.'
+      setPipLines((lines) => [...lines, { from: 'pip', text }])
+      speakPip(text)
+      return
+    }
+    setChatTarget('sorn')
+    try {
+      const response = await fetch('/api/sorn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: '', planet: currentPlanet, telemetry: { fuel: Math.ceil(fuel), rock, crystal, holdValue }, history: [] }) })
+      const data = await response.json()
+      setPipLines((lines) => [...lines, { from: 'sorn', text: data.reply }])
+      speakSorn(data.reply as string)
+    } catch { /* Sorn stays silent; the pilot can still type to him */ }
+  }
+
+  // Push-to-talk comms (Will, 2026-11-29): Chrome's speech
+  // recognition turns the pilot's voice into a message for whoever
+  // the bar is talking to — Pip or Sorn.
+  const startListening = () => {
+    if (listening) { recognitionRef.current?.stop(); return }
+    type Recog = { lang: string; interimResults: boolean; maxAlternatives: number; onresult: ((e: { results: { transcript: string }[][] }) => void) | null; onerror: (() => void) | null; onend: (() => void) | null; start: () => void; stop: () => void }
+    const w = window as unknown as { SpeechRecognition?: new () => Recog; webkitSpeechRecognition?: new () => Recog }
+    const SR = w.SpeechRecognition ?? w.webkitSpeechRecognition
+    if (!SR) {
+      const text = 'Voice comms need a Chrome browser, Captain — typing still works.'
+      setPipLines((lines) => [...lines, { from: 'pip', text }])
+      speakPip(text)
+      return
+    }
+    const rec = new SR()
+    recognitionRef.current = rec
+    rec.lang = 'en-US'
+    rec.interimResults = false
+    rec.maxAlternatives = 1
+    rec.onresult = (e) => {
+      const transcript = e.results?.[0]?.[0]?.transcript ?? ''
+      setListening(false)
+      if (transcript) void sendMessage(transcript)
+    }
+    rec.onerror = () => setListening(false)
+    rec.onend = () => setListening(false)
+    setListening(true)
+    try { rec.start() } catch { setListening(false) }
+  }
+
+  // Leaving the surface ends the conversation with Sorn — the bar
+  // is Pip's again.
+  useEffect(() => { if (mode !== 'SURFACE') setChatTarget('pip') }, [mode])
 
   // The initial launch plays the blastoff video first, then hands
   // over to the flight / rings challenge (Will, 2026-11-29) — the
@@ -473,7 +568,7 @@ export function StarlanceGame() {
       <div className="surface-status"><Metric label="FUEL" value={Math.ceil(fuel)} unit="%" icon={Fuel} /><Metric label="SHIELD" value={shield} unit="%" icon={Shield} /><Metric label="ROCK" value={rock} icon={Mountain} /><Metric label="CRYSTAL" value={crystal} icon={Gem} /></div>
       <div className="surface-landmark"><span className="eyebrow"><span /> UNKNOWN TERRAIN</span><h2>THE GLASS<br />CANYON</h2><p>{mineHint || (mined ? 'Fresh deposits exposed. Pip is scanning for more.' : 'A mineral seam glows beneath the fractured ice.')}</p><span className="scan-line" /></div>
       <div className="surface-bottom">
-        <div className="action-grid"><button className="action-button" onClick={() => { jump(); setMined(false); window.dispatchEvent(new CustomEvent('starlance:jump')) }}><ArrowUp size={18} /><strong>JUMP</strong><small>BOOST · 3 FUEL</small></button><button className="action-button mine-button" onClick={() => window.dispatchEvent(new CustomEvent('starlance:mine'))}><Pickaxe size={18} /><strong>MINE</strong><small>LASER EXTRACTION</small></button><button className="action-button" onClick={() => { const text = 'Right here, Captain. Comms are open — ask me anything.'; setPipLines((lines) => [...lines, { from: 'pip', text }]); speakPip(text) }}><Radio size={18} /><strong>CALL</strong><small>OPEN PIP COMMS</small></button><button className="action-button ship-button" onClick={() => setMode('SHIP')}><Rocket size={18} /><strong>SHIP</strong><small>RETURN TO SHIP</small></button></div>
+        <div className="action-grid"><button className="action-button" onClick={() => { jump(); setMined(false); window.dispatchEvent(new CustomEvent('starlance:jump')) }}><ArrowUp size={18} /><strong>JUMP</strong><small>BOOST · 3 FUEL</small></button><button className="action-button mine-button" onClick={() => window.dispatchEvent(new CustomEvent('starlance:mine'))}><Pickaxe size={18} /><strong>MINE</strong><small>LASER EXTRACTION</small></button><button className="action-button" onClick={() => { const text = 'Right here, Captain. Comms are open — ask me anything.'; setPipLines((lines) => [...lines, { from: 'pip', text }]); speakPip(text) }}><Radio size={18} /><strong>CALL</strong><small>OPEN PIP COMMS</small></button><button className="action-button talk-button" onClick={() => void talkToSorn()}><MessageCircle size={18} /><strong>TALK</strong><small>SORN · THE NATIVE</small></button><button className="action-button ship-button" onClick={() => setMode('SHIP')}><Rocket size={18} /><strong>SHIP</strong><small>RETURN TO SHIP</small></button></div>
       </div>
       {mineHint && <div className="mine-toast">{mineHint}</div>}
       <Stick side="left" input={flightInput.stickL} />
@@ -525,12 +620,13 @@ export function StarlanceGame() {
 
     {mode === 'STRANDED' && <section className="stranded-screen"><div className="stranded-stars" /><div className="distress-mark"><Radio size={26} /></div><span className="eyebrow"><span /> SIGNAL LOST</span><h1>STRANDED</h1><p>Fuel reserves depleted.<br />The stars go quiet around you.</p><div className="distress-data"><span>LAST KNOWN SECTOR<strong>OUTER REACH · 07</strong></span><span>SHIP STATUS<strong>POWER OFFLINE</strong></span></div><button className="primary-button" onClick={() => restart()}><span>Restart mission</span><Rocket size={18} /></button><small className="distress-footer">A NEW FLIGHT LOG WILL BEGIN</small></section>}
 
-    {(mode === 'FLIGHT' || mode === 'SURFACE' || mode === 'SHIP') && <div className="pip-bar" aria-label="Pip ship AI chat line">
-      <span className="pip-bar-tag"><i /> PIP</span>
+    {(mode === 'FLIGHT' || mode === 'SURFACE' || mode === 'SHIP') && <div className={`pip-bar ${chatTarget === 'sorn' ? 'sorn' : ''}`} aria-label="Comms chat line">
+      <button type="button" className="pip-bar-tag" aria-label={chatTarget === 'sorn' ? 'Back to Pip' : 'Pip comms'} onClick={() => setChatTarget('pip')}><i /> {chatTarget === 'sorn' ? 'SORN' : 'PIP'}</button>
       <p className="pip-bar-line" aria-live="polite">{pipLines.length > 0 ? (pipLines[pipLines.length - 1].from === 'pilot' ? `You: ${pipLines[pipLines.length - 1].text}` : pipLines[pipLines.length - 1].text) : ''}</p>
       <form className="pip-bar-compose" onSubmit={(event) => { event.preventDefault(); void sendMessage() }}>
-        <input aria-label="Message Pip" placeholder="Ask Pip…" value={question} onChange={(event) => setQuestion(event.target.value)} />
+        <input aria-label={chatTarget === 'sorn' ? 'Message Sorn' : 'Message Pip'} placeholder={chatTarget === 'sorn' ? 'Speak to Sorn…' : 'Ask Pip…'} value={question} onChange={(event) => setQuestion(event.target.value)} />
         <button type="submit" aria-label="Send message" disabled={!question.trim()}><ArrowRight size={15} /></button>
+        <button type="button" className={`mic-button ${listening ? 'listening' : ''}`} aria-label="Voice comms — push to talk" onClick={startListening}><Mic size={15} /></button>
       </form>
     </div>}
     {(mode === 'SHIP' || mode === 'SURFACE') && <button className="audio-toggle" onClick={toggleMute} aria-label={muted ? 'Unmute sound' : 'Mute sound'}>{muted ? <VolumeX size={17} /> : <Volume2 size={17} />}</button>}

@@ -7,3 +7,12 @@ export const flightInput = {
   stickL: { active: false, x: 0, y: 0 },
   stickR: { active: false, x: 0, y: 0 },
 }
+
+// Live surface positions, written by the canvas each frame so the
+// HUD can judge distances (e.g. whether Sorn can hear the pilot).
+export const surfaceState = {
+  pilotX: 0,
+  pilotZ: 0,
+  sornX: -4.4,
+  sornZ: -11,
+}
